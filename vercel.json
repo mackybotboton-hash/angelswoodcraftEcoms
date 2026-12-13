@@ -1,8 +1,8 @@
 {
   "cleanUrls": true,
   "rewrites": [
-    { "source": "/product/:slug([^.]+)", "destination": "/product/index.html" },
-    { "source": "/p/:slug([^.]+)", "destination": "/p/index.html" },
-    { "source": "/journal/:slug([^.]+)", "destination": "/journal/post.html" }
+    { "source": "/product/:slug", "destination": "/product/index.html" },
+    { "source": "/p/:slug", "destination": "/p/index.html" },
+    { "source": "/journal/:slug", "destination": "/journal/post.html" }
   ]
 }

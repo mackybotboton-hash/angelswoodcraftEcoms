@@ -15,6 +15,8 @@ Static product hero and Supabase-backed Owner Center (`/admin`) for **Angels Woo
    - Paste and run `supabase/migrations/003_pages.sql` in **Supabase -> SQL Editor -> New query** (reuses `public.is_owner()`, adds custom-page support to `pages`, and creates the `posts` table).
 7. **Phase 5.2 brand theme & logo settings migration (`supabase/migrations/004_brand.sql`)**:
    - Paste and run `supabase/migrations/004_brand.sql` in **Supabase -> SQL Editor -> New query** (adds `logo_shape` and `show_brand_text` to `site_settings` and adds the `cream` hero stage theme to `products`).
+8. **Phase 7 WebP thumbnails migration (`supabase/migrations/005_thumbs.sql`)**:
+   - Paste and run `supabase/migrations/005_thumbs.sql` in **Supabase -> SQL Editor -> New query** (adds `cutout_thumb_url` and `gallery_thumbs` to `products` and `logo_thumb_url` to `site_settings`).
 
 ## 2. Configure Project URL & Anon Key
 
@@ -43,6 +45,6 @@ Commit your three transparent PNG cutouts to the repository (each under ~1 MB):
 ## 5. Post-Deploy Checklist
 
 - [ ] In **Supabase -> Authentication -> URL Configuration**, set **Site URL** to your live Vercel URL (e.g. `https://your-site.vercel.app`) and add any custom domain under **Redirect URLs**.
-- [ ] Visit `/admin` (or `/#admin`), sign in with your owner email and password, and manage **Products** (cutouts, WebP galleries, marketplace links, hero order/themes including `Cream`), **Categories**, **Nav bar**, **Brand & Contact** (upload your logo under **Logo & Header Lockup**—square PNG `512px+` works best, choose **Circle crop** or **Original**, toggle brand text, and preview on dark brown, amber, and cream), **Pages** (built-in `story`/`contact`/`journal` + custom pages with safe Markdown preview and `/p/<slug>` nav links), and **Journal** (posts with cover images and drafts).
-- [ ] Run the safe rich-text security test locally anytime with `node tests/richtext.test.mjs`.
+- [ ] Visit `/admin` (or `/#admin`), sign in with your owner email and password, and manage **Products** (cutouts, WebP galleries with automatic `640px` WebP thumbnails, click **Generate thumbnails for existing products** once to backfill existing uploads + 192px logo thumbnail, marketplace links, hero order/themes including `Cream`), **Categories**, **Nav bar**, **Brand & Contact** (upload your logo under **Logo & Header Lockup**—square PNG `512px+` works best, choose **Circle crop** or **Original**, toggle brand text, and preview on dark brown, amber, and cream), **Pages** (built-in `story`/`contact`/`journal` + custom pages with safe Markdown preview and `/p/<slug>` nav links), and **Journal** (posts with cover images and drafts).
+- [ ] Run the safe rich-text security test (`node tests/richtext.test.mjs`) and the automated mobile/desktop header layout check (`node tests/header-layout.test.mjs`) locally anytime.
 - [ ] Verify on the live site that **Shop Now** and **Where to Buy** show only marketplaces with links, open saved URLs, and record click counts in `/admin`.

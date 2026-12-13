@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Journal — Angels Woodcraft</title>
   <meta name="description" content="Stories, woodcraft notes, and workshop updates from Angels Woodcraft in Bretania, San Agustin.">
   <meta property="og:type" content="website">
@@ -14,6 +14,7 @@
   <meta name="twitter:description" content="Stories, woodcraft notes, and workshop updates from Angels Woodcraft in Bretania, San Agustin.">
   <meta name="twitter:image" content="/assets/og-default.png">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://ngltvypklrnafjvyusrz.supabase.co" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
@@ -43,6 +44,7 @@
   <script type="module">
     import { getPosts, getPage, validateOptionalUrl, placeholderThumbSvg } from "/data.js";
     import { mountPageChrome, setPageMeta } from "/shared/chrome.js";
+    import { mountSmartImage, createJournalSkeletons } from "/shared/media.js";
 
     const navEl = document.getElementById("site-nav");
     const footerEl = document.getElementById("site-footer");
@@ -51,11 +53,15 @@
     const listEl = document.getElementById("journal-list");
     const emptyEl = document.getElementById("journal-empty");
 
+    listEl.appendChild(createJournalSkeletons(3));
+
     const [chrome, page, posts] = await Promise.all([
       mountPageChrome({ navEl, footerEl, currentPath: "/journal" }),
       getPage("journal"),
       getPosts({ includeDrafts: false })
     ]);
+
+    listEl.textContent = "";
 
     const brandName = (chrome.settings && chrome.settings.brand_name) || "Angels Woodcraft";
     if (page && page.title) headingEl.textContent = page.title;
@@ -77,14 +83,19 @@
 
         const coverCheck = validateOptionalUrl(post.cover_url, { allowRelative: true });
         if (coverCheck.ok && coverCheck.url) {
-          const img = document.createElement("img");
-          img.width = 640;
-          img.height = 400;
-          img.loading = idx < 2 ? "eager" : "lazy";
-          img.src = coverCheck.url;
-          img.alt = post.title;
-          img.addEventListener("error", () => { img.src = placeholderThumbSvg((idx % 3) + 1); }, { once: true });
-          card.appendChild(img);
+          const coverWrap = document.createElement("div");
+          coverWrap.className = "journal-cover-wrap";
+          mountSmartImage(coverWrap, {
+            src: coverCheck.url,
+            alt: post.title,
+            width: 640,
+            height: 400,
+            eager: idx < 2,
+            highPriority: idx === 0,
+            fallbackSvg: placeholderThumbSvg((idx % 3) + 1),
+            retryable: true
+          });
+          card.appendChild(coverWrap);
         }
 
         const body = document.createElement("div");

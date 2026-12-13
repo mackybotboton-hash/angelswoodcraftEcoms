@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Angels Woodcraft — Hand-Carved Philippine Ironwood</title>
   <meta name="description" content="Hand-carved Philippine ironwood (magkuno) serving trays, boards, and heirloom crafts from Bretania, San Agustin, Surigao del Sur.">
   <meta property="og:type" content="website">
@@ -14,6 +14,8 @@
   <meta name="twitter:description" content="Hand-carved Philippine ironwood (magkuno) serving trays, boards, and heirloom crafts from Bretania, San Agustin, Surigao del Sur.">
   <meta name="twitter:image" content="/assets/og-default.png">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://ngltvypklrnafjvyusrz.supabase.co" crossorigin>
+  <link rel="preload" as="image" href="/assets/products/slide1.png" fetchpriority="high">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
@@ -438,6 +440,8 @@
       left: calc(112 * var(--nu));
       top: calc(17 * var(--nu));
       height: calc(44 * var(--nu));
+      max-width: calc(50% - 295 * var(--nu));
+      overflow: hidden;
       display: inline-flex;
       align-items: center;
       gap: calc(12 * var(--nu));
@@ -616,15 +620,23 @@
 
     /* Mobile / Small Layout */
     .hero.sm .nav {
-      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: calc(64px + env(safe-area-inset-top, 0px));
+      padding: env(safe-area-inset-top, 0px) calc(12px + env(safe-area-inset-right, 0px)) 0 calc(12px + env(safe-area-inset-left, 0px));
     }
 
     .hero.sm .logo {
-      left: 16px;
-      top: 50%;
-      transform: translateY(-50%);
+      position: static;
+      transform: none;
+      flex: 1 1 auto;
+      min-width: 0;
+      max-width: none;
+      overflow: hidden;
       height: auto;
-      gap: 9px;
+      gap: 8px;
     }
 
     .hero.sm .logo .brand-mark {
@@ -638,7 +650,7 @@
     }
 
     .hero.sm .logo .brand-name {
-      font-size: max(18px, calc(26 * var(--nu)));
+      font-size: clamp(16px, 4.4vw, 22px);
     }
 
     .hero.sm .nav-links {
@@ -646,27 +658,84 @@
     }
 
     .hero.sm .nav-right {
-      position: absolute;
-      right: 16px;
-      top: 50%;
-      transform: translateY(-50%);
+      position: static;
+      transform: none;
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 8px;
     }
 
     .hero.sm .nav-search {
       position: static;
-      width: 20px;
-      height: 20px;
+      flex: 0 0 44px;
+      width: 44px;
+      height: 44px;
+      padding: 12px;
+    }
+
+    .hero.sm .nav-menu-btn {
+      flex: 0 0 44px;
+      width: 44px;
+      height: 44px;
     }
 
     .hero.sm .nav-cta {
       position: static;
-      height: 32px;
+      flex: 0 0 auto;
+      height: 44px;
+      min-height: 44px;
       min-width: auto;
-      padding: 0 13px;
-      font-size: 13.5px;
+      padding: 0 12px;
+      font-size: 13px;
+    }
+
+    @media (max-width: 360px) {
+      .hero.sm .nav-cta {
+        padding: 0 11px;
+        font-size: 12.5px;
+      }
+    }
+
+    /* First-slide Stage Loader */
+    .hero-loader {
+      position: absolute;
+      left: calc(var(--ox) + 720 * var(--u));
+      top: calc(var(--oy) + 265 * var(--u));
+      transform: translate(-50%, -50%);
+      z-index: 3;
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 0.28s ease, visibility 0.28s ease;
+    }
+
+    .hero-loader.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+    }
+
+    .hero-loader-ring {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      border: 2px solid rgba(217, 138, 34, 0.28);
+      border-top-color: var(--brand-amber-light, #e6a64a);
+      animation: heroLoaderSpin 1s linear infinite, heroLoaderPulse 1.6s ease-in-out infinite;
+    }
+
+    @keyframes heroLoaderSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes heroLoaderPulse {
+      0%, 100% { opacity: 0.65; }
+      50% { opacity: 1; }
+    }
+
+    .hero.is-waiting-first .slide[data-index="0"] .product-stage,
+    .hero.is-waiting-first .slide[data-index="0"] .shadow {
+      opacity: 0;
     }
 
     .hero.sm .copy {
@@ -762,8 +831,13 @@
 
       .slide.is-animating .product-stage,
       .slide.is-animating .shadow,
-      .slide.is-animating .product-sheen::before {
+      .slide.is-animating .product-sheen::before,
+      .hero-loader-ring {
         animation: none !important;
+      }
+
+      .hero-loader {
+        transition: none !important;
       }
 
       .product-sheen {
@@ -1027,8 +1101,11 @@
   </style>
 </head>
 <body>
-  <main class="hero is-init" id="hero">
+  <main class="hero is-init is-waiting-first" id="hero">
     <div class="slides" id="slides"></div>
+    <div class="hero-loader" id="hero-loader" aria-hidden="true">
+      <div class="hero-loader-ring"></div>
+    </div>
 
     <header class="nav">
       <a href="/" class="logo" id="brand-logo">[BRAND]</a>
@@ -1045,7 +1122,7 @@
             <line x1="16" y1="16" x2="21.5" y2="21.5"></line>
           </svg>
         </button>
-        <a href="#where-to-buy" class="nav-cta">Where to Buy</a>
+        <a href="#where-to-buy" class="nav-cta" aria-label="Where to Buy"><span class="cta-label-full">Where to Buy</span><span class="cta-label-short" aria-hidden="true">Buy</span></a>
         <button type="button" class="nav-menu-btn" id="nav-menu-btn" aria-label="Open menu">
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
             <line x1="4" y1="7" x2="20" y2="7"></line>
@@ -1426,6 +1503,9 @@
           bodySpans[1].textContent = slide.body[1];
 
           mainImg.alt = slide.alt;
+          mainImg.width = 640;
+          mainImg.height = 420;
+          mainImg.decoding = "async";
           sheenEl.style.setProperty("--mask-url", `url("${slide.image}")`);
 
           let fellBack = false;
@@ -1441,10 +1521,28 @@
 
           mainImg.addEventListener("error", applyFallback);
           ghostImgs.forEach((img) => {
+            img.width = 640;
+            img.height = 420;
+            img.decoding = "async";
             img.addEventListener("error", applyFallback);
-            img.src = slide.image;
           });
-          mainImg.src = slide.image;
+
+          if (idx === 0) {
+            mainImg.loading = "eager";
+            mainImg.setAttribute("fetchpriority", "high");
+            ghostImgs.forEach((img) => {
+              img.loading = "eager";
+              img.src = slide.image;
+            });
+            mainImg.src = slide.image;
+          } else {
+            mainImg.loading = "lazy";
+            mainImg.dataset.src = slide.image;
+            ghostImgs.forEach((img) => {
+              img.loading = "lazy";
+              img.dataset.src = slide.image;
+            });
+          }
 
           const shopBtn = section.querySelector(".btn.fill");
           const learnBtn = section.querySelector(".btn.line");
@@ -1493,6 +1591,9 @@
           current = Math.min(current, activeSlides.length - 1);
           fit();
           setStaticSlide(current, animateCurrent && !reducedMotionQuery.matches);
+          if (!animateCurrent) {
+            for (let i = 0; i < slideEls.length; i++) hydrateSlideImages(i);
+          }
         }
       }
 
@@ -1896,10 +1997,71 @@
         applyUI(idx);
       }
 
+      const heroLoaderEl = document.getElementById("hero-loader");
+
+      function hydrateSlideImages(idx) {
+        const sec = slideEls[idx];
+        if (!sec) return;
+        const m = sec.querySelector(".product-img");
+        if (m && m.dataset && m.dataset.src && !m.getAttribute("src")) {
+          m.src = m.dataset.src;
+          delete m.dataset.src;
+        }
+        sec.querySelectorAll(".ghost-img").forEach((g) => {
+          if (g.dataset && g.dataset.src && !g.getAttribute("src")) {
+            g.src = g.dataset.src;
+            delete g.dataset.src;
+          }
+        });
+      }
+
+      function waitFirstSlideAndReveal(animateEntrance = true) {
+        const firstSection = slideEls[0];
+        const firstImg = firstSection ? firstSection.querySelector(".product-img") : null;
+        if (!firstImg || !heroLoaderEl || typeof firstImg.decode !== "function") {
+          hero.classList.remove("is-waiting-first");
+          if (heroLoaderEl) heroLoaderEl.classList.add("is-hidden");
+          for (let i = 1; i < slideEls.length; i++) hydrateSlideImages(i);
+          return;
+        }
+
+        let finished = false;
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          hero.classList.remove("is-waiting-first");
+          heroLoaderEl.classList.add("is-hidden");
+          if (animateEntrance && !reducedMotionQuery.matches && firstSection) {
+            firstSection.classList.remove("is-animating");
+            void firstSection.offsetWidth;
+            firstSection.classList.add("is-animating");
+          }
+          for (let i = 1; i < slideEls.length; i++) {
+            hydrateSlideImages(i);
+          }
+        };
+
+        const timeoutId = setTimeout(finish, 2500);
+        const settle = () => {
+          clearTimeout(timeoutId);
+          finish();
+        };
+
+        if (firstImg.complete) {
+          firstImg.decode().then(settle).catch(settle);
+        } else {
+          firstImg.addEventListener("load", () => {
+            firstImg.decode().then(settle).catch(settle);
+          }, { once: true });
+          firstImg.addEventListener("error", settle, { once: true });
+        }
+      }
+
       function go(index, direction = 1) {
         const total = activeSlides.length;
         const nextIdx = ((index % total) + total) % total;
         if (nextIdx === current) return;
+        hydrateSlideImages(nextIdx);
 
         const d = direction < 0 ? -1 : 1;
 
@@ -2440,6 +2602,7 @@
       });
 
       buildSlides(SLIDES, true);
+      waitFirstSlideAndReveal(true);
       scheduleAutoplay();
 
       requestAnimationFrame(() => {
@@ -2455,7 +2618,9 @@
   <script type="module">
     import { getProducts, getCategories, getSettings, getNav, trackMarketplaceClick } from "./data.js";
     import { mountSearchOverlay } from "./shared/search.js";
-    import { mountMobileNavSheet, setPageMeta, renderBrandLockup, applyBrandHead } from "./shared/chrome.js";
+    import { mountMobileNavSheet, setPageMeta, renderBrandLockup, applyBrandHead, mountGlobalFeedback } from "./shared/chrome.js";
+
+    mountGlobalFeedback();
 
     let searchOverlay = null;
     let mobileSheet = null;

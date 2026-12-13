@@ -32,6 +32,8 @@ import {
   deletePost,
   getClickCounts,
   uploadSiteImage,
+  uploadImageWithThumb,
+  generateThumbFromUrl,
   deleteSiteImageByUrl
 } from "../data.js";
 
@@ -192,7 +194,9 @@ function createBlankProduct() {
     description: "",
     category_id: "",
     cutout_url: "",
+    cutout_thumb_url: "",
     gallery: [],
+    gallery_thumbs: [],
     alt_text: "",
     featured: false,
     hero_order: nextOrder,
@@ -212,6 +216,8 @@ function renderProductsTab() {
 
   const head = el("div", { class: "panel-head" });
   head.appendChild(el("h1", { class: "panel-title" }, "Products"));
+  const headActions = el("div", { class: "top-actions" });
+  const backfillBtn = el("button", { type: "button", class: "btn line sm-btn" }, "Generate thumbnails for existing products");
   const addBtn = el("button", { type: "button", class: "btn fill" }, "Add product");
   addBtn.addEventListener("click", () => {
     if (!confirmDiscardIfDirty()) return;
@@ -219,8 +225,113 @@ function renderProductsTab() {
     state.selectedProductId = "__new__";
     renderProductsTab();
   });
-  head.appendChild(addBtn);
+  headActions.appendChild(backfillBtn);
+  headActions.appendChild(addBtn);
+  head.appendChild(headActions);
   panel.appendChild(head);
+
+  const backfillMsg = el("p", { class: "msg muted", "aria-live": "polite", style: "margin:0 0 14px;" });
+  panel.appendChild(backfillMsg);
+
+  backfillBtn.addEventListener("click", async () => {
+    backfillBtn.disabled = true;
+    backfillMsg.className = "msg muted";
+    let generated = 0;
+    const errors = [];
+
+    try {
+      for (let i = 0; i < state.products.length; i++) {
+        const p = state.products[i];
+        const nextGalleryThumbs = Array.isArray(p.gallery)
+          ? p.gallery.map((_, idx) => (Array.isArray(p.gallery_thumbs) ? p.gallery_thumbs[idx] || "" : ""))
+          : [];
+        let changed = false;
+        let nextCutoutThumb = p.cutout_thumb_url || "";
+
+        if (p.cutout_url && !nextCutoutThumb) {
+          backfillMsg.textContent = `(${i + 1}/${state.products.length}) Generating cutout thumb for ${p.name}...`;
+          try {
+            const res = await generateThumbFromUrl(p.cutout_url, {
+              folder: `products/${p.id || p.slug || "misc"}`,
+              thumbMaxSide: 640,
+              thumbQuality: 0.8
+            });
+            nextCutoutThumb = res.thumbUrl;
+            changed = true;
+            generated += 1;
+          } catch (err) {
+            errors.push(`${p.name} cutout: ${friendlyError(err)}`);
+          }
+        }
+
+        if (Array.isArray(p.gallery)) {
+          for (let gIdx = 0; gIdx < p.gallery.length; gIdx++) {
+            const gUrl = p.gallery[gIdx];
+            if (gUrl && !nextGalleryThumbs[gIdx]) {
+              backfillMsg.textContent = `(${i + 1}/${state.products.length}) Generating gallery thumb ${gIdx + 1} for ${p.name}...`;
+              try {
+                const res = await generateThumbFromUrl(gUrl, {
+                  folder: `products/${p.id || p.slug || "misc"}`,
+                  thumbMaxSide: 640,
+                  thumbQuality: 0.8
+                });
+                nextGalleryThumbs[gIdx] = res.thumbUrl;
+                changed = true;
+                generated += 1;
+              } catch (err) {
+                errors.push(`${p.name} photo ${gIdx + 1}: ${friendlyError(err)}`);
+              }
+            }
+          }
+        }
+
+        if (changed) {
+          const saved = await saveProduct({
+            ...p,
+            cutout_thumb_url: nextCutoutThumb,
+            gallery_thumbs: nextGalleryThumbs
+          });
+          state.products[i] = saved;
+        }
+      }
+
+      if (state.settings && state.settings.logo_url && !state.settings.logo_thumb_url) {
+        backfillMsg.textContent = "Generating 192px brand logo thumbnail...";
+        try {
+          const res = await generateThumbFromUrl(state.settings.logo_url, {
+            folder: "brand",
+            thumbMaxSide: 192,
+            thumbQuality: 0.85
+          });
+          state.settings = await saveSettings({
+            ...state.settings,
+            logo_thumb_url: res.thumbUrl
+          });
+          renderBrandLockup(adminLogo, state.settings, { sizePx: 38 });
+          generated += 1;
+        } catch (err) {
+          errors.push(`Logo thumbnail: ${friendlyError(err)}`);
+        }
+      }
+
+      if (errors.length) {
+        backfillMsg.className = generated > 0 ? "msg warn" : "msg error";
+        backfillMsg.textContent = `Generated ${generated} thumbnail(s) with ${errors.length} error(s): ${errors.join("; ")}`;
+      } else if (generated === 0) {
+        backfillMsg.className = "msg ok";
+        backfillMsg.textContent = "All existing products and logo already have thumbnails.";
+      } else {
+        backfillMsg.className = "msg ok";
+        backfillMsg.textContent = `Generated and saved ${generated} thumbnail(s).`;
+      }
+      renderProductsTab();
+    } catch (err) {
+      backfillMsg.className = "msg error";
+      backfillMsg.textContent = friendlyError(err);
+    } finally {
+      backfillBtn.disabled = false;
+    }
+  });
 
   const layout = el("div", { class: "products-layout" });
   const leftCol = el("div");
@@ -263,7 +374,7 @@ function renderProductsTab() {
       });
 
       const thumb = el("img", { class: "prod-item-thumb", alt: p.name });
-      thumb.src = p.cutout_url || fallbackThumbSvg(p.slide || idx + 1);
+      thumb.src = p.cutout_thumb_url || p.cutout_url || fallbackThumbSvg(p.slide || idx + 1);
       thumb.addEventListener("error", () => { thumb.src = fallbackThumbSvg(p.slide || idx + 1); }, { once: true });
 
       const info = el("div");
@@ -321,7 +432,11 @@ function renderProductForm(container, product) {
   const isNew = Boolean(product.isNew);
   const draft = {
     ...product,
+    cutout_thumb_url: product.cutout_thumb_url || "",
     gallery: [...(product.gallery || [])],
+    gallery_thumbs: Array.isArray(product.gallery)
+      ? product.gallery.map((_, i) => (Array.isArray(product.gallery_thumbs) ? product.gallery_thumbs[i] || "" : ""))
+      : [],
     links: { ...(product.links || {}) }
   };
   let slugManuallyEdited = !isNew;
@@ -417,7 +532,7 @@ function renderProductForm(container, product) {
   cutoutBox.appendChild(el("div", { class: "section-label" }, "Main Image (Transparent PNG Cutout)"));
   const previewRow = el("div", { class: "image-preview-row" });
   const cutoutImg = el("img", { class: "cutout-preview", alt: "Main cutout preview" });
-  cutoutImg.src = draft.cutout_url || fallbackThumbSvg(draft.slide || 1);
+  cutoutImg.src = draft.cutout_thumb_url || draft.cutout_url || fallbackThumbSvg(draft.slide || 1);
   cutoutImg.addEventListener("error", () => { cutoutImg.src = fallbackThumbSvg(draft.slide || 1); });
 
   const cutoutInput = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
@@ -428,7 +543,9 @@ function renderProductForm(container, product) {
   replaceBtn.addEventListener("click", () => cutoutInput.click());
   removeCutoutBtn.addEventListener("click", () => {
     if (draft.cutout_url) removedStorageUrls.push(draft.cutout_url);
+    if (draft.cutout_thumb_url) removedStorageUrls.push(draft.cutout_thumb_url);
     draft.cutout_url = "";
+    draft.cutout_thumb_url = "";
     cutoutImg.src = fallbackThumbSvg(draft.slide || 1);
     removeCutoutBtn.hidden = true;
     replaceBtn.textContent = "Upload PNG cutout";
@@ -443,18 +560,23 @@ function renderProductForm(container, product) {
     cutoutMsg.className = "msg muted";
     try {
       const folderId = draft.id || draft.slug || "draft";
-      const { publicUrl } = await uploadSiteImage(file, {
+      const { publicUrl, thumbUrl } = await uploadImageWithThumb(file, {
         folder: `products/${folderId}`,
         preservePng: true,
+        maxSide: 1600,
+        thumbMaxSide: 640,
+        thumbQuality: 0.8,
         onProgress: (txt) => { cutoutMsg.textContent = txt; }
       });
       if (draft.cutout_url) removedStorageUrls.push(draft.cutout_url);
+      if (draft.cutout_thumb_url) removedStorageUrls.push(draft.cutout_thumb_url);
       draft.cutout_url = publicUrl;
-      cutoutImg.src = publicUrl;
+      draft.cutout_thumb_url = thumbUrl;
+      cutoutImg.src = thumbUrl || publicUrl;
       removeCutoutBtn.hidden = false;
       replaceBtn.textContent = "Replace image";
       cutoutMsg.className = "msg ok";
-      cutoutMsg.textContent = "Uploaded PNG cutout (remember to Save product).";
+      cutoutMsg.textContent = "Uploaded PNG cutout + WebP thumbnail (remember to Save product).";
       setDirty(true);
     } catch (err) {
       cutoutMsg.className = "msg error";
@@ -485,7 +607,7 @@ function renderProductForm(container, product) {
     draft.gallery.forEach((url, idx) => {
       const gRow = el("div", { class: "gallery-row" });
       const gThumb = el("img", { class: "gallery-thumb", alt: `Gallery image ${idx + 1}` });
-      gThumb.src = url;
+      gThumb.src = (draft.gallery_thumbs && draft.gallery_thumbs[idx]) || url;
       const gText = el("span", { class: "msg muted", style: "flex:1; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" }, `Photo ${idx + 1}`);
       const upBtn = el("button", { type: "button", class: "btn line sm-btn", disabled: idx === 0, "aria-label": "Move gallery photo up" }, "Up");
       const dnBtn = el("button", { type: "button", class: "btn line sm-btn", disabled: idx === draft.gallery.length - 1, "aria-label": "Move gallery photo down" }, "Down");
@@ -493,17 +615,23 @@ function renderProductForm(container, product) {
 
       upBtn.addEventListener("click", () => {
         [draft.gallery[idx - 1], draft.gallery[idx]] = [draft.gallery[idx], draft.gallery[idx - 1]];
+        [draft.gallery_thumbs[idx - 1], draft.gallery_thumbs[idx]] = [draft.gallery_thumbs[idx] || "", draft.gallery_thumbs[idx - 1] || ""];
         setDirty(true);
         renderGalleryList();
       });
       dnBtn.addEventListener("click", () => {
         [draft.gallery[idx], draft.gallery[idx + 1]] = [draft.gallery[idx + 1], draft.gallery[idx]];
+        [draft.gallery_thumbs[idx], draft.gallery_thumbs[idx + 1]] = [draft.gallery_thumbs[idx + 1] || "", draft.gallery_thumbs[idx] || ""];
         setDirty(true);
         renderGalleryList();
       });
       rmBtn.addEventListener("click", () => {
         removedStorageUrls.push(url);
+        if (draft.gallery_thumbs && draft.gallery_thumbs[idx]) {
+          removedStorageUrls.push(draft.gallery_thumbs[idx]);
+        }
         draft.gallery.splice(idx, 1);
+        draft.gallery_thumbs.splice(idx, 1);
         setDirty(true);
         renderGalleryList();
       });
@@ -528,14 +656,18 @@ function renderProductForm(container, product) {
       const folderId = draft.id || draft.slug || "draft";
       for (let i = 0; i < files.length; i++) {
         galleryMsg.textContent = `Processing & uploading ${i + 1} of ${files.length}...`;
-        const { publicUrl } = await uploadSiteImage(files[i], {
+        const { publicUrl, thumbUrl } = await uploadImageWithThumb(files[i], {
           folder: `products/${folderId}`,
-          preservePng: false
+          preservePng: false,
+          maxSide: 1600,
+          thumbMaxSide: 640,
+          thumbQuality: 0.8
         });
         draft.gallery.push(publicUrl);
+        draft.gallery_thumbs.push(thumbUrl);
       }
       galleryMsg.className = "msg ok";
-      galleryMsg.textContent = `Uploaded ${files.length} image(s) (remember to Save product).`;
+      galleryMsg.textContent = `Uploaded ${files.length} image(s) + thumbnails (remember to Save product).`;
       setDirty(true);
       renderGalleryList();
     } catch (err) {
@@ -1229,7 +1361,9 @@ function renderSettingsTab() {
   upLogoBtn.addEventListener("click", () => logoFile.click());
   rmLogoBtn.addEventListener("click", () => {
     if (draft.logo_url) deleteSiteImageByUrl(draft.logo_url);
+    if (draft.logo_thumb_url) deleteSiteImageByUrl(draft.logo_thumb_url);
     draft.logo_url = "";
+    draft.logo_thumb_url = "";
     rmLogoBtn.hidden = true;
     upLogoBtn.textContent = "Upload logo";
     logoMsg.className = "msg muted";
@@ -1245,18 +1379,23 @@ function renderSettingsTab() {
     upLogoBtn.disabled = true;
     try {
       const old = draft.logo_url;
-      const { publicUrl } = await uploadSiteImage(file, {
+      const oldThumb = draft.logo_thumb_url;
+      const { publicUrl, thumbUrl } = await uploadImageWithThumb(file, {
         folder: "brand",
         preservePng: true,
         maxSide: 512,
+        thumbMaxSide: 192,
+        thumbQuality: 0.85,
         onProgress: (txt) => { logoMsg.textContent = txt; }
       });
       if (old) deleteSiteImageByUrl(old);
+      if (oldThumb) deleteSiteImageByUrl(oldThumb);
       draft.logo_url = publicUrl;
+      draft.logo_thumb_url = thumbUrl;
       rmLogoBtn.hidden = false;
       upLogoBtn.textContent = "Replace logo";
       logoMsg.className = "msg ok";
-      logoMsg.textContent = "Logo uploaded (click Save settings to publish).";
+      logoMsg.textContent = "Logo & 192px thumbnail uploaded (click Save settings to publish).";
       setDirty(true);
       refreshLogoPreviews();
     } catch (err) {

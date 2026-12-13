@@ -1,5 +1,49 @@
-import { getProducts, getCategories, getSettings, getNav, resolveNavHref, validateOptionalUrl } from "../data.js";
+import {
+  getProducts,
+  getCategories,
+  getSettings,
+  getNav,
+  resolveNavHref,
+  validateOptionalUrl,
+  subscribeFetchActivity,
+  subscribeFallbackNotice
+} from "../data.js";
 import { mountSearchOverlay } from "./search.js";
+
+const lockupObservers = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+let feedbackMounted = false;
+
+export function mountGlobalFeedback() {
+  if (typeof document === "undefined" || !document.body || feedbackMounted) return;
+  if (typeof document.getElementById === "function" && document.getElementById("top-progress-bar")) {
+    feedbackMounted = true;
+    return;
+  }
+  feedbackMounted = true;
+
+  const progress = document.createElement("div");
+  progress.id = "top-progress-bar";
+  progress.className = "top-progress-bar";
+  progress.setAttribute("aria-hidden", "true");
+
+  const hint = document.createElement("div");
+  hint.id = "saved-content-hint";
+  hint.className = "saved-content-hint";
+  hint.setAttribute("role", "status");
+  hint.setAttribute("aria-live", "polite");
+  hint.hidden = true;
+  hint.textContent = "Showing saved content";
+
+  document.body.appendChild(progress);
+  document.body.appendChild(hint);
+
+  subscribeFetchActivity((active) => {
+    progress.classList.toggle("is-active", Boolean(active));
+  });
+  subscribeFallbackNotice((show) => {
+    hint.hidden = !show;
+  });
+}
 
 function getSafeBrandName(settings) {
   return String(settings && settings.brand_name ? settings.brand_name : "Angels Woodcraft").trim() || "Angels Woodcraft";
@@ -38,13 +82,15 @@ function hasDefaultOgAsset() {
 export function applyBrandHead(settings) {
   if (typeof document === "undefined") return;
   const brandName = getSafeBrandName(settings);
+  const logoThumbCheck = validateOptionalUrl(settings && settings.logo_thumb_url, { allowRelative: true });
   const logoCheck = validateOptionalUrl(settings && settings.logo_url, { allowRelative: true });
-  const logoUrl = logoCheck.ok && logoCheck.url ? logoCheck.url : "";
-  const iconHref = logoUrl || buildFallbackSvgFavicon(brandName);
+  const logoUrl = (logoCheck.ok && logoCheck.url) || "";
+  const iconSource = (logoThumbCheck.ok && logoThumbCheck.url) || logoUrl;
+  const iconHref = iconSource || buildFallbackSvgFavicon(brandName);
 
   const iconEl = upsertHeadLink("icon");
   iconEl.setAttribute("href", iconHref);
-  if (!logoUrl) {
+  if (!iconSource) {
     iconEl.setAttribute("type", "image/svg+xml");
   } else {
     iconEl.removeAttribute("type");
@@ -52,6 +98,20 @@ export function applyBrandHead(settings) {
 
   const appleEl = upsertHeadLink("apple-touch-icon");
   appleEl.setAttribute("href", iconHref);
+
+  if (iconSource) {
+    let preloadEl = typeof document.querySelector === "function"
+      ? document.querySelector('link[rel="preload"][data-brand-logo="1"]')
+      : null;
+    if (!preloadEl) {
+      preloadEl = document.createElement("link");
+      preloadEl.setAttribute("rel", "preload");
+      preloadEl.setAttribute("as", "image");
+      preloadEl.setAttribute("data-brand-logo", "1");
+      document.head.appendChild(preloadEl);
+    }
+    preloadEl.setAttribute("href", iconSource);
+  }
 
   if (logoUrl) {
     hasDefaultOgAsset().then((exists) => {
@@ -73,29 +133,46 @@ export function renderBrandLockup(container, settings, { sizePx = 44 } = {}) {
   const brandName = getSafeBrandName(settings);
   const shape = settings && settings.logo_shape === "original" ? "original" : "circle";
   const showText = !settings || settings.show_brand_text !== false;
+  const thumbCheck = validateOptionalUrl(settings && settings.logo_thumb_url, { allowRelative: true });
   const logoCheck = validateOptionalUrl(settings && settings.logo_url, { allowRelative: true });
-  const logoUrl = logoCheck.ok && logoCheck.url ? logoCheck.url : "";
+  const fullUrl = logoCheck.ok && logoCheck.url ? logoCheck.url : "";
+  const thumbUrl = thumbCheck.ok && thumbCheck.url ? thumbCheck.url : "";
+  const primaryUrl = thumbUrl || fullUrl;
+
+  if (lockupObservers && lockupObservers.has(container)) {
+    lockupObservers.get(container).disconnect();
+    lockupObservers.delete(container);
+  }
 
   container.classList.add("brand-lockup");
+  container.classList.remove("brand-lockup--icon-only");
   container.textContent = "";
 
   const nameSpan = document.createElement("span");
   nameSpan.className = "brand-name";
   nameSpan.textContent = brandName;
 
-  if (logoUrl) {
+  if (primaryUrl) {
     const mark = document.createElement("span");
     mark.className = `brand-mark brand-mark--${shape}`;
 
     const img = document.createElement("img");
-    img.src = logoUrl;
+    img.src = primaryUrl;
     img.alt = "";
     img.decoding = "async";
     img.width = sizePx;
     img.height = sizePx;
+
+    let triedFull = primaryUrl === fullUrl || !fullUrl;
     img.addEventListener("error", () => {
+      if (!triedFull) {
+        triedFull = true;
+        img.src = fullUrl;
+        return;
+      }
       mark.remove();
       nameSpan.classList.remove("sr-only");
+      container.classList.remove("brand-lockup--icon-only");
     });
 
     mark.appendChild(img);
@@ -103,6 +180,27 @@ export function renderBrandLockup(container, settings, { sizePx = 44 } = {}) {
     if (!showText) {
       nameSpan.classList.add("sr-only");
     }
+
+    container.appendChild(nameSpan);
+
+    if (showText && typeof ResizeObserver === "function") {
+      const checkFit = () => {
+        if (!mark.parentNode) return;
+        const containerW = container.clientWidth || 0;
+        const markW = mark.offsetWidth || 0;
+        if (containerW > 0 && (containerW - markW) < 42) {
+          container.classList.add("brand-lockup--icon-only");
+        } else {
+          container.classList.remove("brand-lockup--icon-only");
+        }
+      };
+      const ro = new ResizeObserver(checkFit);
+      ro.observe(container);
+      if (container.parentElement) ro.observe(container.parentElement);
+      lockupObservers.set(container, ro);
+      checkFit();
+    }
+    return;
   }
 
   container.appendChild(nameSpan);
@@ -267,6 +365,8 @@ export async function mountPageChrome({ navEl, footerEl, currentPath, onWhereToB
   let searchOverlay = null;
   let mobileSheet = null;
 
+  mountGlobalFeedback();
+
   const isAnyOpen = () => Boolean(
     (searchOverlay && searchOverlay.isOpen()) ||
     (mobileSheet && mobileSheet.isOpen())
@@ -290,8 +390,8 @@ export async function mountPageChrome({ navEl, footerEl, currentPath, onWhereToB
     }
   });
 
-  const [settings, navItems] = await Promise.all([getSettings(), getNav()]);
-  applyBrandHead(settings);
+  let logoEl = null;
+  let linksEl = null;
 
   if (navEl) {
     navEl.className = "site-nav";
@@ -299,14 +399,81 @@ export async function mountPageChrome({ navEl, footerEl, currentPath, onWhereToB
     const inner = document.createElement("div");
     inner.className = "site-nav-inner";
 
-    const logo = document.createElement("a");
-    logo.className = "site-logo";
-    logo.href = "/";
-    renderBrandLockup(logo, settings, { sizePx: 44 });
+    logoEl = document.createElement("a");
+    logoEl.className = "site-logo brand-lockup";
+    logoEl.href = "/";
+    const brandSkel = document.createElement("span");
+    brandSkel.className = "skel-block skel-brand-pill";
+    brandSkel.setAttribute("aria-hidden", "true");
+    logoEl.appendChild(brandSkel);
+    logoEl.setAttribute("aria-label", "Angels Woodcraft");
 
-    const links = document.createElement("nav");
-    links.className = "site-nav-links";
-    links.setAttribute("aria-label", "Primary");
+    linksEl = document.createElement("nav");
+    linksEl.className = "site-nav-links";
+    linksEl.setAttribute("aria-label", "Primary");
+    for (let i = 0; i < 4; i++) {
+      const sk = document.createElement("span");
+      sk.className = "skel-block skel-nav-pill";
+      sk.setAttribute("aria-hidden", "true");
+      linksEl.appendChild(sk);
+    }
+
+    const right = document.createElement("div");
+    right.className = "site-nav-right";
+
+    const searchBtn = document.createElement("button");
+    searchBtn.type = "button";
+    searchBtn.className = "site-search-btn";
+    searchBtn.setAttribute("aria-label", "Search products");
+    searchBtn.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><line x1="16" y1="16" x2="21.5" y2="21.5"/></svg>`;
+    searchBtn.addEventListener("click", () => searchOverlay.open(searchBtn));
+
+    const fillCtaContent = (el) => {
+      el.setAttribute("aria-label", "Where to Buy");
+      const full = document.createElement("span");
+      full.className = "cta-label-full";
+      full.textContent = "Where to Buy";
+      const short = document.createElement("span");
+      short.className = "cta-label-short";
+      short.setAttribute("aria-hidden", "true");
+      short.textContent = "Buy";
+      el.append(full, short);
+    };
+
+    let ctaEl;
+    if (onWhereToBuy) {
+      ctaEl = document.createElement("button");
+      ctaEl.type = "button";
+      ctaEl.className = "site-cta";
+      fillCtaContent(ctaEl);
+      ctaEl.addEventListener("click", () => onWhereToBuy(ctaEl));
+    } else {
+      ctaEl = document.createElement("a");
+      ctaEl.className = "site-cta";
+      ctaEl.href = "/shop";
+      fillCtaContent(ctaEl);
+    }
+
+    const menuBtn = document.createElement("button");
+    menuBtn.type = "button";
+    menuBtn.className = "site-menu-btn";
+    menuBtn.setAttribute("aria-label", "Open menu");
+    menuBtn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`;
+    menuBtn.addEventListener("click", () => mobileSheet.open(menuBtn));
+
+    right.append(searchBtn, ctaEl, menuBtn);
+    inner.append(logoEl, linksEl, right);
+    navEl.appendChild(inner);
+  }
+
+  const [settings, navItems] = await Promise.all([getSettings(), getNav()]);
+  applyBrandHead(settings);
+
+  if (logoEl && linksEl) {
+    logoEl.removeAttribute("aria-label");
+    renderBrandLockup(logoEl, settings, { sizePx: 44 });
+
+    linksEl.textContent = "";
     for (const item of navItems) {
       if (!item || item.visible === false) continue;
       const href = resolveNavHref(item);
@@ -320,43 +487,8 @@ export async function mountPageChrome({ navEl, footerEl, currentPath, onWhereToB
       } else if (isCurrentRoute(href, pathNow)) {
         a.setAttribute("aria-current", "page");
       }
-      links.appendChild(a);
+      linksEl.appendChild(a);
     }
-
-    const right = document.createElement("div");
-    right.className = "site-nav-right";
-
-    const searchBtn = document.createElement("button");
-    searchBtn.type = "button";
-    searchBtn.className = "site-search-btn";
-    searchBtn.setAttribute("aria-label", "Search products");
-    searchBtn.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><line x1="16" y1="16" x2="21.5" y2="21.5"/></svg>`;
-    searchBtn.addEventListener("click", () => searchOverlay.open(searchBtn));
-
-    let ctaEl;
-    if (onWhereToBuy) {
-      ctaEl = document.createElement("button");
-      ctaEl.type = "button";
-      ctaEl.className = "site-cta";
-      ctaEl.textContent = "Where to Buy";
-      ctaEl.addEventListener("click", () => onWhereToBuy(ctaEl));
-    } else {
-      ctaEl = document.createElement("a");
-      ctaEl.className = "site-cta";
-      ctaEl.href = "/shop";
-      ctaEl.textContent = "Where to Buy";
-    }
-
-    const menuBtn = document.createElement("button");
-    menuBtn.type = "button";
-    menuBtn.className = "site-menu-btn";
-    menuBtn.setAttribute("aria-label", "Open menu");
-    menuBtn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`;
-    menuBtn.addEventListener("click", () => mobileSheet.open(menuBtn));
-
-    right.append(searchBtn, ctaEl, menuBtn);
-    inner.append(logo, links, right);
-    navEl.appendChild(inner);
   }
 
   if (footerEl) {

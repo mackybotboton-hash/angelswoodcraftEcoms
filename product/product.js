@@ -1,6 +1,7 @@
 import { getProducts, getCategories, getSettings, trackMarketplaceClick, placeholderThumbSvg } from "../data.js";
 import { mountPageChrome, setPageMeta } from "../shared/chrome.js";
 import { mountChooser } from "../shared/chooser.js";
+import { mountSmartImage, createProductSkeleton } from "../shared/media.js";
 
 const navEl = document.getElementById("site-nav");
 const footerEl = document.getElementById("site-footer");
@@ -34,6 +35,9 @@ function renderNotFound() {
 }
 
 async function init() {
+  mainEl.textContent = "";
+  mainEl.appendChild(createProductSkeleton());
+
   const slug = extractProductSlug();
   let activeProduct = null;
   const chooser = mountChooser({ getSettings, trackMarketplaceClick });
@@ -89,25 +93,36 @@ async function init() {
   stage.setAttribute("aria-label", "Product image viewer. Use left or right arrow keys to switch photos.");
 
   const fallback = placeholderThumbSvg(activeProduct.slide || 1);
+  const fullGallery = Array.isArray(activeProduct.gallery) ? activeProduct.gallery : [];
+  const thumbGallery = Array.isArray(activeProduct.gallery_thumbs) ? activeProduct.gallery_thumbs : [];
+
   const images = [
     activeProduct.cutout_url || fallback,
-    ...(Array.isArray(activeProduct.gallery) ? activeProduct.gallery : [])
+    ...fullGallery
   ].filter(Boolean);
 
+  const thumbImages = [
+    activeProduct.cutout_thumb_url || activeProduct.cutout_url || fallback,
+    ...fullGallery.map((g, i) => (thumbGallery[i] && thumbGallery[i].trim()) || g)
+  ];
+
   let activeImgIdx = 0;
-  const mainImg = document.createElement("img");
-  mainImg.width = 640;
-  mainImg.height = 480;
-  mainImg.alt = activeProduct.alt_text || activeProduct.name;
-  mainImg.src = images[0];
-  mainImg.addEventListener("error", () => { mainImg.src = fallback; });
-  stage.appendChild(mainImg);
+  const mainSmart = mountSmartImage(stage, {
+    src: images[0],
+    alt: activeProduct.alt_text || activeProduct.name,
+    width: 640,
+    height: 480,
+    eager: true,
+    highPriority: true,
+    fallbackSvg: fallback,
+    retryable: true
+  });
   mediaCol.appendChild(stage);
 
   const thumbButtons = [];
   function selectImage(idx) {
     activeImgIdx = ((idx % images.length) + images.length) % images.length;
-    mainImg.src = images[activeImgIdx];
+    mainSmart.setSrc(images[activeImgIdx]);
     thumbButtons.forEach((b, i) => {
       b.setAttribute("aria-current", i === activeImgIdx ? "true" : "false");
     });
@@ -126,8 +141,9 @@ async function init() {
       ti.width = 72;
       ti.height = 58;
       ti.loading = "lazy";
+      ti.decoding = "async";
       ti.alt = "";
-      ti.src = src;
+      ti.src = thumbImages[idx] || src;
       ti.addEventListener("error", () => { ti.src = fallback; }, { once: true });
       b.appendChild(ti);
       b.addEventListener("click", () => selectImage(idx));
@@ -225,14 +241,16 @@ async function init() {
       const rStage = document.createElement("div");
       rStage.className = "card-stage";
       rStage.setAttribute("data-theme", rp.theme || "walnut");
-      const rImg = document.createElement("img");
-      rImg.width = 400;
-      rImg.height = 300;
-      rImg.loading = "lazy";
-      rImg.alt = rp.alt_text || rp.name;
-      rImg.src = rp.cutout_url || placeholderThumbSvg(rp.slide || idx + 1);
-      rImg.addEventListener("error", () => { rImg.src = placeholderThumbSvg(rp.slide || idx + 1); }, { once: true });
-      rStage.appendChild(rImg);
+      const rFallback = placeholderThumbSvg(rp.slide || idx + 1);
+      mountSmartImage(rStage, {
+        src: rp.cutout_thumb_url || rp.cutout_url || rFallback,
+        alt: rp.alt_text || rp.name,
+        width: 400,
+        height: 300,
+        eager: false,
+        fallbackSvg: rFallback,
+        retryable: true
+      });
 
       const rBody = document.createElement("div");
       rBody.className = "card-body";

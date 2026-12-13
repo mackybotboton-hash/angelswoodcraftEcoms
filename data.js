@@ -79,6 +79,7 @@ const DEFAULT_SETTINGS = {
   brand_name: "Angels Woodcraft",
   tagline: "Hand-Carved Philippine Ironwood (Magkuno)",
   logo_url: "",
+  logo_thumb_url: "",
   logo_shape: "circle",
   show_brand_text: true,
   address: "Bretania, San Agustin, Surigao del Sur",
@@ -205,7 +206,10 @@ const DEFAULT_FALLBACK = [
   }
 ];
 
-const CACHE_TTL_MS = 60_000;
+export const CACHE_TTL_MS = 60_000;
+export const FETCH_TIMEOUT_MS = 6000;
+const SESSION_PREFIX = "aw_cache_v1:";
+
 let clientPromise = null;
 const productsCache = { public: null, drafts: null };
 let categoriesCache = null;
@@ -215,8 +219,151 @@ const pagesCache = { public: null, drafts: null };
 const pageCache = new Map();
 const postsCache = { public: null, drafts: null };
 
+let activeFetchCount = 0;
+const fetchListeners = new Set();
+let fallbackNotified = false;
+const fallbackListeners = new Set();
+
+function emitFetchActivity() {
+  const active = activeFetchCount > 0;
+  fetchListeners.forEach((cb) => {
+    try { cb(active); } catch {}
+  });
+}
+
+export function subscribeFetchActivity(cb) {
+  if (typeof cb !== "function") return () => {};
+  fetchListeners.add(cb);
+  try { cb(activeFetchCount > 0); } catch {}
+  return () => fetchListeners.delete(cb);
+}
+
+export function subscribeFallbackNotice(cb) {
+  if (typeof cb !== "function") return () => {};
+  fallbackListeners.add(cb);
+  try { cb(fallbackNotified); } catch {}
+  return () => fallbackListeners.delete(cb);
+}
+
+function notifyFallbackNotice() {
+  fallbackNotified = true;
+  fallbackListeners.forEach((cb) => {
+    try { cb(true); } catch {}
+  });
+}
+
+async function trackFetch(fn) {
+  activeFetchCount += 1;
+  if (activeFetchCount === 1) emitFetchActivity();
+  try {
+    return await fn();
+  } finally {
+    activeFetchCount = Math.max(0, activeFetchCount - 1);
+    if (activeFetchCount === 0) emitFetchActivity();
+  }
+}
+
+function withTimeout(promise, ms = FETCH_TIMEOUT_MS) {
+  let timer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`Request timed out after ${ms}ms`));
+    }, ms);
+    if (timer && typeof timer.unref === "function") {
+      timer.unref();
+    }
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function readSessionEntry(key) {
+  try {
+    if (typeof sessionStorage === "undefined") return null;
+    const raw = sessionStorage.getItem(`${SESSION_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.at !== "number") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionEntry(key, data) {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    sessionStorage.setItem(`${SESSION_PREFIX}${key}`, JSON.stringify({ data, at: Date.now() }));
+  } catch {
+    // Ignore storage quota / disabled storage errors.
+  }
+}
+
+function clearSessionCache(prefix = "") {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    const fullPrefix = `${SESSION_PREFIX}${prefix}`;
+    const toRemove = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith(fullPrefix)) toRemove.push(k);
+    }
+    toRemove.forEach((k) => sessionStorage.removeItem(k));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 function isFresh(entry) {
   return Boolean(entry && (Date.now() - entry.at) < CACHE_TTL_MS);
+}
+
+function cachedPublicRead({ sessionKey, getMem, setMem, forceRefresh = false, fetchRemote, getFallback }) {
+  const existing = getMem();
+  if (!forceRefresh && isFresh(existing)) {
+    return existing.promise;
+  }
+
+  if (!forceRefresh && sessionKey) {
+    const cached = readSessionEntry(sessionKey);
+    if (cached && (Date.now() - cached.at) < CACHE_TTL_MS) {
+      const quick = Promise.resolve(cached.data);
+      setMem({ promise: quick, at: cached.at });
+      // Background revalidation (non-blocking)
+      withTimeout(fetchRemote(), FETCH_TIMEOUT_MS)
+        .then((fresh) => {
+          if (fresh !== undefined) {
+            writeSessionEntry(sessionKey, fresh);
+            setMem({ promise: Promise.resolve(fresh), at: Date.now() });
+          }
+        })
+        .catch(() => {});
+      return quick;
+    }
+  }
+
+  const promise = trackFetch(async () => {
+    try {
+      const fresh = await withTimeout(fetchRemote(), FETCH_TIMEOUT_MS);
+      if (sessionKey && fresh !== undefined) {
+        writeSessionEntry(sessionKey, fresh);
+      }
+      return fresh;
+    } catch {
+      const stale = sessionKey ? readSessionEntry(sessionKey) : null;
+      if (isSupabaseConfigured()) {
+        notifyFallbackNotice();
+      }
+      if (stale && stale.data !== undefined) {
+        return stale.data;
+      }
+      return getFallback();
+    }
+  });
+
+  setMem({ promise, at: Date.now() });
+  return promise;
 }
 
 export function resolveNavHref(item) {
@@ -374,7 +521,13 @@ function normalizeProduct(item) {
     description: typeof item.description === "string" ? item.description : (extra.description || ""),
     category_id: item.category_id ?? null,
     cutout_url: cutout,
+    cutout_thumb_url: typeof item.cutout_thumb_url === "string" && item.cutout_thumb_url.trim()
+      ? item.cutout_thumb_url.trim()
+      : "",
     gallery: Array.isArray(item.gallery) ? item.gallery.filter((u) => typeof u === "string" && u.trim()) : [],
+    gallery_thumbs: Array.isArray(item.gallery_thumbs)
+      ? item.gallery_thumbs.map((u) => (typeof u === "string" ? u.trim() : ""))
+      : [],
     alt_text: typeof item.alt_text === "string" && item.alt_text.trim()
       ? item.alt_text.trim()
       : (extra.alt_text || `${item.name || "Magkuno wood craft"} hand-carved from Philippine ironwood`),
@@ -421,55 +574,83 @@ export async function getSupabase() {
 function invalidateProductsCache() {
   productsCache.public = null;
   productsCache.drafts = null;
+  clearSessionCache("products:");
 }
 
 export async function getProducts({ includeDrafts = false, forceRefresh = false } = {}) {
   const key = includeDrafts ? "drafts" : "public";
-  if (!forceRefresh && isFresh(productsCache[key])) {
-    return productsCache[key].promise;
-  }
 
-  const promise = (async () => {
+  const fetchRemote = async () => {
     const fallback = getFallbackProducts();
-    try {
-      const supabase = await getSupabase();
-      if (!supabase) return fallback;
+    const supabase = await getSupabase();
+    if (!supabase) return fallback;
 
-      let query = supabase
+    let query = supabase
+      .from("products")
+      .select("id, name, slug, slide, description, category_id, cutout_url, cutout_thumb_url, gallery, gallery_thumbs, alt_text, featured, hero_order, theme, hero_pill, hero_headline, hero_body, published, sort_order, shopee, tiktok, lazada, updated_at")
+      .order("sort_order", { ascending: true })
+      .order("hero_order", { ascending: true })
+      .order("slide", { ascending: true });
+
+    if (!includeDrafts) {
+      query = query.eq("published", true);
+    }
+
+    let { data, error } = await query;
+
+    // Graceful fallback if Phase 7 migration 005_thumbs.sql has not been applied yet
+    if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
+      let midQuery = supabase
         .from("products")
         .select("id, name, slug, slide, description, category_id, cutout_url, gallery, alt_text, featured, hero_order, theme, hero_pill, hero_headline, hero_body, published, sort_order, shopee, tiktok, lazada, updated_at")
         .order("sort_order", { ascending: true })
         .order("hero_order", { ascending: true })
         .order("slide", { ascending: true });
+      if (!includeDrafts) midQuery = midQuery.eq("published", true);
+      const mid = await midQuery;
+      data = mid.data;
+      error = mid.error;
+    }
 
-      if (!includeDrafts) {
-        query = query.eq("published", true);
-      }
+    // Graceful fallback if Phase 5 migration 002_content.sql has not been applied yet
+    if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
+      const legacy = await supabase
+        .from("products")
+        .select("id, name, slide, shopee, tiktok, lazada, updated_at")
+        .order("slide", { ascending: true });
+      data = legacy.data;
+      error = legacy.error;
+    }
 
-      let { data, error } = await query;
-
-      // Graceful fallback if Phase 5 migration 002_content.sql has not been applied yet
-      if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
-        const legacy = await supabase
-          .from("products")
-          .select("id, name, slide, shopee, tiktok, lazada, updated_at")
-          .order("slide", { ascending: true });
-        data = legacy.data;
-        error = legacy.error;
-      }
-
-      if (error || !Array.isArray(data) || data.length === 0) {
-        return fallback;
-      }
-
-      return data.map(normalizeProduct);
-    } catch {
+    if (error) throw error;
+    if (!Array.isArray(data) || data.length === 0) {
       return fallback;
     }
-  })();
 
-  productsCache[key] = { promise, at: Date.now() };
-  return promise;
+    return data.map(normalizeProduct);
+  };
+
+  if (includeDrafts) {
+    if (!forceRefresh && isFresh(productsCache.drafts)) return productsCache.drafts.promise;
+    const promise = trackFetch(async () => {
+      try {
+        return await withTimeout(fetchRemote(), FETCH_TIMEOUT_MS);
+      } catch {
+        return getFallbackProducts();
+      }
+    });
+    productsCache.drafts = { promise, at: Date.now() };
+    return promise;
+  }
+
+  return cachedPublicRead({
+    sessionKey: `products:${key}`,
+    getMem: () => productsCache[key],
+    setMem: (entry) => { productsCache[key] = entry; },
+    forceRefresh,
+    fetchRemote,
+    getFallback: getFallbackProducts
+  });
 }
 
 function sanitizeLinksObject(links) {
@@ -531,11 +712,21 @@ export async function saveProduct(product) {
   const cutoutCheck = validateOptionalUrl(product.cutout_url, { allowRelative: true });
   if (!cutoutCheck.ok) throw new Error(`Main image: ${cutoutCheck.error}`);
 
+  const cutoutThumbCheck = validateOptionalUrl(product.cutout_thumb_url, { allowRelative: true });
+  if (!cutoutThumbCheck.ok) throw new Error(`Main thumbnail: ${cutoutThumbCheck.error}`);
+
+  const rawGallery = Array.isArray(product.gallery) ? product.gallery : [];
+  const rawGalleryThumbs = Array.isArray(product.gallery_thumbs) ? product.gallery_thumbs : [];
   const cleanGallery = [];
-  for (const gUrl of Array.isArray(product.gallery) ? product.gallery : []) {
-    const gCheck = validateOptionalUrl(gUrl, { allowRelative: true });
+  const cleanGalleryThumbs = [];
+  for (let i = 0; i < rawGallery.length; i++) {
+    const gCheck = validateOptionalUrl(rawGallery[i], { allowRelative: true });
     if (!gCheck.ok) throw new Error(`Gallery image: ${gCheck.error}`);
-    if (gCheck.url) cleanGallery.push(gCheck.url);
+    if (gCheck.url) {
+      cleanGallery.push(gCheck.url);
+      const tCheck = validateOptionalUrl(rawGalleryThumbs[i], { allowRelative: true });
+      cleanGalleryThumbs.push(tCheck.ok ? tCheck.url : "");
+    }
   }
 
   const theme = HERO_THEMES[product.theme] ? product.theme : "walnut";
@@ -550,7 +741,9 @@ export async function saveProduct(product) {
     description: String(product.description || "").trim(),
     category_id: product.category_id || null,
     cutout_url: cutoutCheck.url,
+    cutout_thumb_url: cutoutThumbCheck.url,
     gallery: cleanGallery,
+    gallery_thumbs: cleanGalleryThumbs,
     alt_text: String(product.alt_text || "").trim(),
     featured: Boolean(product.featured),
     hero_order: heroOrder,
@@ -566,11 +759,22 @@ export async function saveProduct(product) {
     updated_at: new Date().toISOString()
   };
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("products")
     .upsert(payload, { onConflict: "id" })
     .select("*")
     .single();
+
+  if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
+    const { cutout_thumb_url: _ct, gallery_thumbs: _gt, ...legacyPayload } = payload;
+    const retry = await supabase
+      .from("products")
+      .upsert(legacyPayload, { onConflict: "id" })
+      .select("*")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) throw error;
   invalidateProductsCache();
@@ -589,17 +793,24 @@ export async function deleteProduct(product) {
   invalidateProductsCache();
 
   if (product && typeof product === "object") {
-    const urls = [product.cutout_url, ...(Array.isArray(product.gallery) ? product.gallery : [])];
+    const urls = [
+      product.cutout_url,
+      product.cutout_thumb_url,
+      ...(Array.isArray(product.gallery) ? product.gallery : []),
+      ...(Array.isArray(product.gallery_thumbs) ? product.gallery_thumbs : [])
+    ];
     await Promise.all(urls.filter(Boolean).map((u) => deleteSiteImageByUrl(u)));
   }
 }
 
 export async function getCategories({ forceRefresh = false } = {}) {
-  if (!forceRefresh && isFresh(categoriesCache)) return categoriesCache.promise;
-
-  const promise = (async () => {
-    const fallback = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
-    try {
+  return cachedPublicRead({
+    sessionKey: "categories",
+    getMem: () => categoriesCache,
+    setMem: (entry) => { categoriesCache = entry; },
+    forceRefresh,
+    fetchRemote: async () => {
+      const fallback = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
       const supabase = await getSupabase();
       if (!supabase) return fallback;
       const { data, error } = await supabase
@@ -607,15 +818,12 @@ export async function getCategories({ forceRefresh = false } = {}) {
         .select("id, name, slug, sort_order")
         .order("sort_order", { ascending: true })
         .order("name", { ascending: true });
-      if (error || !Array.isArray(data)) return fallback;
+      if (error) throw error;
+      if (!Array.isArray(data)) return fallback;
       return data;
-    } catch {
-      return fallback;
-    }
-  })();
-
-  categoriesCache = { promise, at: Date.now() };
-  return promise;
+    },
+    getFallback: () => DEFAULT_CATEGORIES.map((c) => ({ ...c }))
+  });
 }
 
 export async function saveCategory(cat) {
@@ -657,6 +865,7 @@ export async function reorderCategories(list) {
     if (error) throw error;
   }
   categoriesCache = null;
+  clearSessionCache("categories");
 }
 
 export async function deleteCategory(id) {
@@ -665,15 +874,18 @@ export async function deleteCategory(id) {
   const { error } = await supabase.from("categories").delete().eq("id", id);
   if (error) throw error;
   categoriesCache = null;
+  clearSessionCache("categories");
   invalidateProductsCache();
 }
 
 export async function getSettings({ forceRefresh = false } = {}) {
-  if (!forceRefresh && isFresh(settingsCache)) return settingsCache.promise;
-
-  const promise = (async () => {
-    const fallback = { ...DEFAULT_SETTINGS };
-    try {
+  return cachedPublicRead({
+    sessionKey: "settings",
+    getMem: () => settingsCache,
+    setMem: (entry) => { settingsCache = entry; },
+    forceRefresh,
+    fetchRemote: async () => {
+      const fallback = { ...DEFAULT_SETTINGS };
       const supabase = await getSupabase();
       if (!supabase) return fallback;
       const { data, error } = await supabase
@@ -681,15 +893,12 @@ export async function getSettings({ forceRefresh = false } = {}) {
         .select("*")
         .eq("id", 1)
         .maybeSingle();
-      if (error || !data) return fallback;
+      if (error) throw error;
+      if (!data) return fallback;
       return { ...fallback, ...data };
-    } catch {
-      return fallback;
-    }
-  })();
-
-  settingsCache = { promise, at: Date.now() };
-  return promise;
+    },
+    getFallback: () => ({ ...DEFAULT_SETTINGS })
+  });
 }
 
 export async function saveSettings(settings) {
@@ -697,8 +906,8 @@ export async function saveSettings(settings) {
   if (!supabase) throw new Error("Supabase is not configured.");
 
   const brandName = String(settings.brand_name || "").trim() || "Angels Woodcraft";
-  for (const field of ["logo_url", "facebook_url", "messenger_url", "map_url"]) {
-    const res = validateOptionalUrl(settings[field], { allowRelative: field === "logo_url" });
+  for (const field of ["logo_url", "logo_thumb_url", "facebook_url", "messenger_url", "map_url"]) {
+    const res = validateOptionalUrl(settings[field], { allowRelative: field === "logo_url" || field === "logo_thumb_url" });
     if (!res.ok) throw new Error(`${field}: ${res.error}`);
   }
 
@@ -710,6 +919,7 @@ export async function saveSettings(settings) {
     brand_name: brandName,
     tagline: String(settings.tagline || "").trim(),
     logo_url: String(settings.logo_url || "").trim(),
+    logo_thumb_url: String(settings.logo_thumb_url || "").trim(),
     logo_shape: logoShape,
     show_brand_text: showBrandText,
     address: String(settings.address || "").trim(),
@@ -723,37 +933,47 @@ export async function saveSettings(settings) {
     updated_at: new Date().toISOString()
   };
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from("site_settings")
     .upsert(payload, { onConflict: "id" })
     .select("*")
     .single();
+  if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
+    const { logo_thumb_url: _lt, ...legacyPayload } = payload;
+    const retry = await supabase
+      .from("site_settings")
+      .upsert(legacyPayload, { onConflict: "id" })
+      .select("*")
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
   if (error) throw error;
   settingsCache = null;
+  clearSessionCache("settings");
   return data || payload;
 }
 
 export async function getNav({ forceRefresh = false } = {}) {
-  if (!forceRefresh && isFresh(navCache)) return navCache.promise;
-
-  const promise = (async () => {
-    const fallback = DEFAULT_NAV.map((n) => ({ ...n }));
-    try {
+  return cachedPublicRead({
+    sessionKey: "nav",
+    getMem: () => navCache,
+    setMem: (entry) => { navCache = entry; },
+    forceRefresh,
+    fetchRemote: async () => {
+      const fallback = DEFAULT_NAV.map((n) => ({ ...n }));
       const supabase = await getSupabase();
       if (!supabase) return fallback;
       const { data, error } = await supabase
         .from("nav_items")
         .select("id, label, kind, url, position, visible")
         .order("position", { ascending: true });
-      if (error || !Array.isArray(data) || data.length === 0) return fallback;
+      if (error) throw error;
+      if (!Array.isArray(data) || data.length === 0) return fallback;
       return data;
-    } catch {
-      return fallback;
-    }
-  })();
-
-  navCache = { promise, at: Date.now() };
-  return promise;
+    },
+    getFallback: () => DEFAULT_NAV.map((n) => ({ ...n }))
+  });
 }
 
 export async function saveNavItems(items) {
@@ -794,6 +1014,7 @@ export async function saveNavItems(items) {
   }
 
   navCache = null;
+  clearSessionCache("nav");
   return saved;
 }
 
@@ -808,6 +1029,7 @@ export async function deleteNavItem(item) {
     if (error) throw error;
   }
   navCache = null;
+  clearSessionCache("nav");
 }
 
 export function validateCustomPageSlug(raw, existingPages = [], currentSlug = "") {
@@ -868,89 +1090,120 @@ function invalidatePagesCache() {
   pagesCache.public = null;
   pagesCache.drafts = null;
   pageCache.clear();
+  clearSessionCache("pages:");
+  clearSessionCache("page:");
 }
 
 function invalidatePostsCache() {
   postsCache.public = null;
   postsCache.drafts = null;
+  clearSessionCache("posts:");
 }
 
 export async function getPages({ includeDrafts = false, forceRefresh = false } = {}) {
   const key = includeDrafts ? "drafts" : "public";
-  if (!forceRefresh && isFresh(pagesCache[key])) return pagesCache[key].promise;
-
-  const promise = (async () => {
+  const fetchRemote = async () => {
     const fallback = Object.values(DEFAULT_PAGES).map(normalizePage);
-    try {
-      const supabase = await getSupabase();
-      if (!supabase) return fallback;
+    const supabase = await getSupabase();
+    if (!supabase) return fallback;
 
-      let query = supabase
+    let query = supabase
+      .from("pages")
+      .select("slug, title, body, published, cover_url, sort_order, updated_at")
+      .order("sort_order", { ascending: true })
+      .order("slug", { ascending: true });
+    if (!includeDrafts) query = query.eq("published", true);
+
+    let { data, error } = await query;
+    if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
+      const legacy = await supabase
         .from("pages")
-        .select("slug, title, body, published, cover_url, sort_order, updated_at")
-        .order("sort_order", { ascending: true })
+        .select("slug, title, body, updated_at")
         .order("slug", { ascending: true });
-      if (!includeDrafts) query = query.eq("published", true);
-
-      let { data, error } = await query;
-      if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
-        const legacy = await supabase
-          .from("pages")
-          .select("slug, title, body, updated_at")
-          .order("slug", { ascending: true });
-        data = legacy.data;
-        error = legacy.error;
-      }
-
-      if (error || !Array.isArray(data) || data.length === 0) return fallback;
-      return data.map(normalizePage);
-    } catch {
-      return fallback;
+      data = legacy.data;
+      error = legacy.error;
     }
-  })();
 
-  pagesCache[key] = { promise, at: Date.now() };
-  return promise;
+    if (error) throw error;
+    if (!Array.isArray(data) || data.length === 0) return fallback;
+    return data.map(normalizePage);
+  };
+
+  if (includeDrafts) {
+    if (!forceRefresh && isFresh(pagesCache.drafts)) return pagesCache.drafts.promise;
+    const promise = trackFetch(async () => {
+      try {
+        return await withTimeout(fetchRemote(), FETCH_TIMEOUT_MS);
+      } catch {
+        return Object.values(DEFAULT_PAGES).map(normalizePage);
+      }
+    });
+    pagesCache.drafts = { promise, at: Date.now() };
+    return promise;
+  }
+
+  return cachedPublicRead({
+    sessionKey: `pages:${key}`,
+    getMem: () => pagesCache[key],
+    setMem: (entry) => { pagesCache[key] = entry; },
+    forceRefresh,
+    fetchRemote,
+    getFallback: () => Object.values(DEFAULT_PAGES).map(normalizePage)
+  });
 }
 
 export async function getPage(slug, { includeDrafts = false, forceRefresh = false } = {}) {
   const key = String(slug || "").trim();
   const cacheKey = `${includeDrafts ? "drafts" : "public"}:${key}`;
-  if (!forceRefresh && isFresh(pageCache.get(cacheKey))) return pageCache.get(cacheKey).promise;
+  const fallback = DEFAULT_PAGES[key] ? normalizePage(DEFAULT_PAGES[key]) : null;
 
-  const promise = (async () => {
-    const fallback = DEFAULT_PAGES[key] ? normalizePage(DEFAULT_PAGES[key]) : null;
-    try {
-      const supabase = await getSupabase();
-      if (!supabase) return fallback;
+  const fetchRemote = async () => {
+    const supabase = await getSupabase();
+    if (!supabase) return fallback;
 
-      let query = supabase
+    let query = supabase
+      .from("pages")
+      .select("slug, title, body, published, cover_url, sort_order, updated_at")
+      .eq("slug", key);
+    if (!includeDrafts) query = query.eq("published", true);
+
+    let { data, error } = await query.maybeSingle();
+    if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
+      const legacy = await supabase
         .from("pages")
-        .select("slug, title, body, published, cover_url, sort_order, updated_at")
-        .eq("slug", key);
-      if (!includeDrafts) query = query.eq("published", true);
-
-      let { data, error } = await query.maybeSingle();
-      if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
-        const legacy = await supabase
-          .from("pages")
-          .select("slug, title, body, updated_at")
-          .eq("slug", key)
-          .maybeSingle();
-        data = legacy.data;
-        error = legacy.error;
-      }
-
-      if (error) return fallback;
-      if (!data) return includeDrafts ? fallback : null;
-      return normalizePage(data);
-    } catch {
-      return fallback;
+        .select("slug, title, body, updated_at")
+        .eq("slug", key)
+        .maybeSingle();
+      data = legacy.data;
+      error = legacy.error;
     }
-  })();
 
-  pageCache.set(cacheKey, { promise, at: Date.now() });
-  return promise;
+    if (error) throw error;
+    if (!data) return includeDrafts ? fallback : null;
+    return normalizePage(data);
+  };
+
+  if (includeDrafts) {
+    if (!forceRefresh && isFresh(pageCache.get(cacheKey))) return pageCache.get(cacheKey).promise;
+    const promise = trackFetch(async () => {
+      try {
+        return await withTimeout(fetchRemote(), FETCH_TIMEOUT_MS);
+      } catch {
+        return fallback;
+      }
+    });
+    pageCache.set(cacheKey, { promise, at: Date.now() });
+    return promise;
+  }
+
+  return cachedPublicRead({
+    sessionKey: `page:${cacheKey}`,
+    getMem: () => pageCache.get(cacheKey),
+    setMem: (entry) => { pageCache.set(cacheKey, entry); },
+    forceRefresh,
+    fetchRemote,
+    getFallback: () => fallback
+  });
 }
 
 export async function savePage(slugOrPage, maybeFields) {
@@ -1073,28 +1326,42 @@ export async function syncCustomPageNav(slug, showInNav, label) {
 
 export async function getPosts({ includeDrafts = false, forceRefresh = false } = {}) {
   const key = includeDrafts ? "drafts" : "public";
-  if (!forceRefresh && isFresh(postsCache[key])) return postsCache[key].promise;
+  const fetchRemote = async () => {
+    const supabase = await getSupabase();
+    if (!supabase) return [];
+    let query = supabase
+      .from("posts")
+      .select("id, slug, title, excerpt, body, cover_url, published, published_at, updated_at")
+      .order("published_at", { ascending: false });
+    if (!includeDrafts) query = query.eq("published", true);
 
-  const promise = (async () => {
-    try {
-      const supabase = await getSupabase();
-      if (!supabase) return [];
-      let query = supabase
-        .from("posts")
-        .select("id, slug, title, excerpt, body, cover_url, published, published_at, updated_at")
-        .order("published_at", { ascending: false });
-      if (!includeDrafts) query = query.eq("published", true);
+    const { data, error } = await query;
+    if (error) throw error;
+    if (!Array.isArray(data)) return [];
+    return data.map(normalizePost);
+  };
 
-      const { data, error } = await query;
-      if (error || !Array.isArray(data)) return [];
-      return data.map(normalizePost);
-    } catch {
-      return [];
-    }
-  })();
+  if (includeDrafts) {
+    if (!forceRefresh && isFresh(postsCache.drafts)) return postsCache.drafts.promise;
+    const promise = trackFetch(async () => {
+      try {
+        return await withTimeout(fetchRemote(), FETCH_TIMEOUT_MS);
+      } catch {
+        return [];
+      }
+    });
+    postsCache.drafts = { promise, at: Date.now() };
+    return promise;
+  }
 
-  postsCache[key] = { promise, at: Date.now() };
-  return promise;
+  return cachedPublicRead({
+    sessionKey: `posts:${key}`,
+    getMem: () => postsCache[key],
+    setMem: (entry) => { postsCache[key] = entry; },
+    forceRefresh,
+    fetchRemote,
+    getFallback: () => []
+  });
 }
 
 export async function getPost(slug, { includeDrafts = false, forceRefresh = false } = {}) {
@@ -1105,20 +1372,22 @@ export async function getPost(slug, { includeDrafts = false, forceRefresh = fals
     const hit = list.find((p) => p.slug === key);
     if (hit) return hit;
   }
-  try {
-    const supabase = await getSupabase();
-    if (!supabase) return null;
-    let query = supabase
-      .from("posts")
-      .select("id, slug, title, excerpt, body, cover_url, published, published_at, updated_at")
-      .eq("slug", key);
-    if (!includeDrafts) query = query.eq("published", true);
-    const { data, error } = await query.maybeSingle();
-    if (error || !data) return null;
-    return normalizePost(data);
-  } catch {
-    return null;
-  }
+  return trackFetch(async () => {
+    try {
+      const supabase = await getSupabase();
+      if (!supabase) return null;
+      let query = supabase
+        .from("posts")
+        .select("id, slug, title, excerpt, body, cover_url, published, published_at, updated_at")
+        .eq("slug", key);
+      if (!includeDrafts) query = query.eq("published", true);
+      const { data, error } = await withTimeout(query.maybeSingle(), FETCH_TIMEOUT_MS);
+      if (error || !data) return null;
+      return normalizePost(data);
+    } catch {
+      return null;
+    }
+  });
 }
 
 export async function savePost(post) {
@@ -1193,9 +1462,9 @@ export async function deleteSiteImageByUrl(url) {
   }
 }
 
-export async function processImageFile(file, { preservePng = false, maxSide = 1600, webpQuality = 0.85 } = {}) {
+export async function processImageFile(file, { preservePng = false, maxSide = 1600, webpQuality = 0.85, allowDecodedImage = false } = {}) {
   if (!file) throw new Error("No file selected.");
-  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+  if (!allowDecodedImage && !ALLOWED_IMAGE_TYPES.includes(file.type)) {
     throw new Error("Unsupported image type. Use PNG, JPEG, or WebP.");
   }
   if (file.size > MAX_IMAGE_BYTES) {
@@ -1249,27 +1518,143 @@ function randomToken() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export async function uploadSiteImage(file, { folder = "products/misc", preservePng = false, maxSide = 1600, webpQuality = 0.85, onProgress } = {}) {
+export async function uploadSiteImage(
+  file,
+  {
+    folder = "products/misc",
+    preservePng = false,
+    maxSide = 1600,
+    webpQuality = 0.85,
+    cacheControl = "31536000",
+    fileName = "",
+    upsert = false,
+    onProgress
+  } = {}
+) {
   const supabase = await getSupabase();
   if (!supabase) throw new Error("Supabase is not configured.");
 
   if (onProgress) onProgress("Resizing image...");
   const processed = await processImageFile(file, { preservePng, maxSide, webpQuality });
   const cleanFolder = String(folder || "products/misc").replace(/^\/+|\/+$/g, "");
-  const path = `${cleanFolder}/${randomToken()}.${processed.ext}`;
+  const namePart = String(fileName || "").trim() || `${randomToken()}.${processed.ext}`;
+  const path = `${cleanFolder}/${namePart}`;
 
   if (onProgress) onProgress("Uploading to storage...");
   const { error } = await supabase.storage
     .from(STORAGE_BUCKET)
     .upload(path, processed.blob, {
       contentType: processed.contentType,
-      upsert: false
+      cacheControl: String(cacheControl || "31536000"),
+      upsert: Boolean(upsert)
     });
 
   if (error) throw error;
 
   const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path);
   return { path, publicUrl: data.publicUrl };
+}
+
+export async function uploadImageWithThumb(
+  file,
+  {
+    folder = "products/misc",
+    preservePng = false,
+    maxSide = 1600,
+    webpQuality = 0.85,
+    thumbMaxSide = 640,
+    thumbQuality = 0.8,
+    cacheControl = "31536000",
+    onProgress
+  } = {}
+) {
+  const supabase = await getSupabase();
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  if (onProgress) onProgress("Resizing image & thumbnail...");
+  const [orig, thumb] = await Promise.all([
+    processImageFile(file, { preservePng, maxSide, webpQuality }),
+    processImageFile(file, { preservePng: false, maxSide: thumbMaxSide, webpQuality: thumbQuality })
+  ]);
+
+  const cleanFolder = String(folder || "products/misc").replace(/^\/+|\/+$/g, "");
+  const token = randomToken();
+  const path = `${cleanFolder}/${token}.${orig.ext}`;
+  const thumbPath = `${cleanFolder}/${token}-thumb.webp`;
+
+  if (onProgress) onProgress("Uploading image & thumbnail...");
+  const optsOrig = {
+    contentType: orig.contentType,
+    cacheControl: String(cacheControl || "31536000"),
+    upsert: false
+  };
+  const optsThumb = {
+    contentType: thumb.contentType,
+    cacheControl: String(cacheControl || "31536000"),
+    upsert: false
+  };
+
+  const [upOrig, upThumb] = await Promise.all([
+    supabase.storage.from(STORAGE_BUCKET).upload(path, orig.blob, optsOrig),
+    supabase.storage.from(STORAGE_BUCKET).upload(thumbPath, thumb.blob, optsThumb)
+  ]);
+
+  if (upOrig.error) throw upOrig.error;
+  if (upThumb.error) throw upThumb.error;
+
+  const origPub = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path).data.publicUrl;
+  const thumbPub = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(thumbPath).data.publicUrl;
+  return { path, publicUrl: origPub, thumbPath, thumbUrl: thumbPub };
+}
+
+export async function generateThumbFromUrl(
+  imageUrl,
+  {
+    folder = "products/misc",
+    thumbMaxSide = 640,
+    thumbQuality = 0.8,
+    cacheControl = "31536000"
+  } = {}
+) {
+  const supabase = await getSupabase();
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const check = validateOptionalUrl(imageUrl, { allowRelative: true });
+  if (!check.ok || !check.url) throw new Error("Invalid source image URL.");
+
+  const res = await withTimeout(fetch(check.url), FETCH_TIMEOUT_MS);
+  if (!res.ok) throw new Error(`Failed to fetch source image (${res.status}).`);
+  const blob = await res.blob();
+  const thumb = await processImageFile(blob, {
+    preservePng: false,
+    maxSide: thumbMaxSide,
+    webpQuality: thumbQuality,
+    allowDecodedImage: true
+  });
+
+  const existingPath = extractStoragePath(check.url);
+  let thumbPath;
+  if (existingPath) {
+    const cleanExisting = existingPath.replace(/\.[a-z0-9]+$/i, "");
+    thumbPath = cleanExisting.endsWith("-thumb")
+      ? `${cleanExisting}.webp`
+      : `${cleanExisting}-thumb.webp`;
+  } else {
+    const cleanFolder = String(folder || "products/misc").replace(/^\/+|\/+$/g, "");
+    thumbPath = `${cleanFolder}/${randomToken()}-thumb.webp`;
+  }
+
+  const { error } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .upload(thumbPath, thumb.blob, {
+      contentType: thumb.contentType,
+      cacheControl: String(cacheControl || "31536000"),
+      upsert: true
+    });
+  if (error) throw error;
+
+  const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(thumbPath);
+  return { thumbPath, thumbUrl: data.publicUrl };
 }
 
 export function trackMarketplaceClick(productId, marketplaceKey) {

@@ -1,4 +1,5 @@
 import { placeholderThumbSvg } from "../data.js";
+import { createSearchSkeletons } from "./media.js";
 
 export function normalizeSearchText(str) {
   return String(str || "")
@@ -59,11 +60,17 @@ export function mountSearchOverlay({ getProducts, getCategories, isBlocked, onOp
   let renderedLinks = [];
   let cachedProducts = [];
   let catNameById = new Map();
+  let hasLoaded = false;
 
   function renderResults(query) {
     resultsEl.textContent = "";
     renderedLinks = [];
     activeIndex = -1;
+
+    if (!hasLoaded) {
+      resultsEl.appendChild(createSearchSkeletons(4));
+      return;
+    }
 
     const matches = cachedProducts
       .filter((p) => p && p.published !== false)
@@ -90,13 +97,35 @@ export function mountSearchOverlay({ getProducts, getCategories, isBlocked, onOp
       a.setAttribute("role", "option");
       a.setAttribute("aria-selected", "false");
 
+      const thumbBox = document.createElement("div");
+      thumbBox.className = "media-frame is-loading";
+      thumbBox.style.width = "52px";
+      thumbBox.style.height = "44px";
+      thumbBox.style.borderRadius = "10px";
+
       const img = document.createElement("img");
-      img.className = "search-thumb";
+      img.className = "search-thumb media-img";
       img.width = 52;
       img.height = 44;
+      img.loading = "lazy";
+      img.decoding = "async";
       img.alt = "";
-      img.src = p.cutout_url || placeholderThumbSvg(p.slide || idx + 1);
-      img.addEventListener("error", () => { img.src = placeholderThumbSvg(p.slide || idx + 1); }, { once: true });
+      const fallback = placeholderThumbSvg(p.slide || idx + 1);
+      img.addEventListener("load", () => {
+        thumbBox.classList.remove("is-loading");
+        img.classList.add("is-loaded");
+      });
+      img.addEventListener("error", () => {
+        img.src = fallback;
+        thumbBox.classList.remove("is-loading");
+        img.classList.add("is-loaded");
+      }, { once: true });
+      img.src = p.cutout_thumb_url || p.cutout_url || fallback;
+      if (img.complete && img.naturalWidth > 0) {
+        thumbBox.classList.remove("is-loading");
+        img.classList.add("is-loaded");
+      }
+      thumbBox.appendChild(img);
 
       const info = document.createElement("div");
       const title = document.createElement("div");
@@ -108,7 +137,7 @@ export function mountSearchOverlay({ getProducts, getCategories, isBlocked, onOp
       cat.textContent = catNameById.get(p.category_id) || "Magkuno Woodcraft";
 
       info.append(title, cat);
-      a.append(img, info);
+      a.append(thumbBox, info);
       resultsEl.appendChild(a);
       renderedLinks.push(a);
     });
@@ -131,6 +160,7 @@ export function mountSearchOverlay({ getProducts, getCategories, isBlocked, onOp
     ]);
     cachedProducts = Array.isArray(products) ? products : [];
     catNameById = new Map((Array.isArray(categories) ? categories : []).map((c) => [c.id, c.name]));
+    hasLoaded = true;
     if (openState) renderResults(input.value);
   }
 

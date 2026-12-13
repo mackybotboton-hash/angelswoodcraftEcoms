@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Angels Woodcraft</title>
   <meta name="description" content="Hand-carved Philippine ironwood (magkuno) crafts from Angels Woodcraft.">
   <meta property="og:type" content="article">
@@ -14,6 +14,7 @@
   <meta name="twitter:description" content="Hand-carved Philippine ironwood (magkuno) crafts from Angels Woodcraft.">
   <meta name="twitter:image" content="/assets/og-default.png">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://ngltvypklrnafjvyusrz.supabase.co" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
@@ -22,9 +23,7 @@
 <body class="site-page">
   <header id="site-nav"></header>
 
-  <main class="editorial-wrap" id="custom-main">
-    <div class="empty-state">Loading page...</div>
-  </main>
+  <main class="editorial-wrap" id="custom-main"></main>
 
   <footer id="site-footer"></footer>
 
@@ -33,10 +32,13 @@
     import { getPage, validateOptionalUrl } from "/data.js";
     import { renderRichText } from "/richtext.js";
     import { mountPageChrome, setPageMeta } from "/shared/chrome.js";
+    import { mountSmartImage, createEditorialSkeleton } from "/shared/media.js";
 
     const navEl = document.getElementById("site-nav");
     const footerEl = document.getElementById("site-footer");
     const mainEl = document.getElementById("custom-main");
+
+    mainEl.appendChild(createEditorialSkeleton());
 
     function extractSlug() {
       const qs = new URLSearchParams(window.location.search).get("slug");
@@ -80,14 +82,19 @@
 
       const coverCheck = validateOptionalUrl(page.cover_url, { allowRelative: true });
       if (coverCheck.ok && coverCheck.url) {
-        const img = document.createElement("img");
-        img.className = "editorial-cover";
-        img.width = 760;
-        img.height = 400;
-        img.src = coverCheck.url;
-        img.alt = page.title || page.slug;
-        img.style.marginTop = "24px";
-        mainEl.appendChild(img);
+        const coverWrap = document.createElement("div");
+        coverWrap.className = "editorial-cover-wrap";
+        coverWrap.style.marginTop = "24px";
+        mountSmartImage(coverWrap, {
+          src: coverCheck.url,
+          alt: page.title || page.slug,
+          width: 760,
+          height: 400,
+          eager: true,
+          imgClass: "editorial-cover",
+          retryable: true
+        });
+        mainEl.appendChild(coverWrap);
       }
 
       const body = document.createElement("article");

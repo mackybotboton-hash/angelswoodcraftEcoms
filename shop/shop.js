@@ -1,6 +1,7 @@
 import { getProducts, getCategories, placeholderThumbSvg } from "../data.js";
 import { mountPageChrome, setPageMeta } from "../shared/chrome.js";
 import { matchesProductQuery } from "../shared/search.js";
+import { mountSmartImage, createShopSkeletons } from "../shared/media.js";
 
 const navEl = document.getElementById("site-nav");
 const footerEl = document.getElementById("site-footer");
@@ -22,12 +23,7 @@ searchInput.value = queryText;
 function showSkeleton() {
   gridEl.textContent = "";
   emptyEl.hidden = true;
-  for (let i = 0; i < 4; i++) {
-    const sk = document.createElement("div");
-    sk.className = "skeleton-card";
-    sk.setAttribute("aria-hidden", "true");
-    gridEl.appendChild(sk);
-  }
+  gridEl.appendChild(createShopSkeletons(8));
 }
 
 function syncUrl() {
@@ -112,14 +108,17 @@ function renderGrid() {
     stage.className = "card-stage";
     stage.setAttribute("data-theme", p.theme || "walnut");
 
-    const img = document.createElement("img");
-    img.width = 400;
-    img.height = 300;
-    img.loading = idx < 4 ? "eager" : "lazy";
-    img.alt = p.alt_text || p.name;
-    img.src = p.cutout_url || placeholderThumbSvg(p.slide || idx + 1);
-    img.addEventListener("error", () => { img.src = placeholderThumbSvg(p.slide || idx + 1); }, { once: true });
-    stage.appendChild(img);
+    const fallback = placeholderThumbSvg(p.slide || idx + 1);
+    mountSmartImage(stage, {
+      src: p.cutout_thumb_url || p.cutout_url || fallback,
+      alt: p.alt_text || p.name,
+      width: 400,
+      height: 300,
+      eager: idx < 4,
+      highPriority: idx === 0,
+      fallbackSvg: fallback,
+      retryable: true
+    });
 
     const body = document.createElement("div");
     body.className = "card-body";

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Visit Us — Angels Woodcraft</title>
   <meta name="description" content="Visit Angels Woodcraft in Bretania, San Agustin, Surigao del Sur for hand-carved Philippine ironwood (magkuno) crafts.">
   <meta property="og:type" content="website">
@@ -14,6 +14,7 @@
   <meta name="twitter:description" content="Visit Angels Woodcraft in Bretania, San Agustin, Surigao del Sur for hand-carved Philippine ironwood (magkuno) crafts.">
   <meta name="twitter:image" content="/assets/og-default.png">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://ngltvypklrnafjvyusrz.supabase.co" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
@@ -25,7 +26,7 @@
   <main class="editorial-wrap">
     <span class="page-pill">Souvenir Store</span>
     <h1 class="page-h1" id="contact-title">Visit Us</h1>
-    <img id="contact-cover" class="editorial-cover" width="760" height="400" alt="" hidden>
+    <div id="contact-cover-wrap" class="editorial-cover-wrap" hidden></div>
     <article class="rich-body" id="contact-body"></article>
     <section class="contact-facts" id="contact-facts" aria-label="Store details" hidden></section>
   </main>
@@ -37,13 +38,16 @@
     import { getPage, validateOptionalUrl } from "/data.js";
     import { renderRichText } from "/richtext.js";
     import { mountPageChrome, setPageMeta } from "/shared/chrome.js";
+    import { mountSmartImage, createEditorialSkeleton } from "/shared/media.js";
 
     const navEl = document.getElementById("site-nav");
     const footerEl = document.getElementById("site-footer");
     const titleEl = document.getElementById("contact-title");
-    const coverEl = document.getElementById("contact-cover");
+    const coverWrapEl = document.getElementById("contact-cover-wrap");
     const bodyEl = document.getElementById("contact-body");
     const factsEl = document.getElementById("contact-facts");
+
+    bodyEl.appendChild(createEditorialSkeleton());
 
     const [chrome, page] = await Promise.all([
       mountPageChrome({ navEl, footerEl, currentPath: "/contact" }),
@@ -58,9 +62,17 @@
     titleEl.textContent = heading;
     const coverCheck = validateOptionalUrl(page && page.cover_url, { allowRelative: true });
     if (coverCheck.ok && coverCheck.url) {
-      coverEl.src = coverCheck.url;
-      coverEl.alt = heading;
-      coverEl.hidden = false;
+      coverWrapEl.textContent = "";
+      coverWrapEl.hidden = false;
+      mountSmartImage(coverWrapEl, {
+        src: coverCheck.url,
+        alt: heading,
+        width: 760,
+        height: 400,
+        eager: true,
+        imgClass: "editorial-cover",
+        retryable: true
+      });
     }
 
     bodyEl.textContent = "";

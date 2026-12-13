@@ -436,6 +436,13 @@
       white-space: nowrap;
     }
 
+    .logo img {
+      height: calc(34 * var(--nu));
+      width: auto;
+      display: block;
+      object-fit: contain;
+    }
+
     .nav-links {
       position: absolute;
       left: 50%;
@@ -594,6 +601,10 @@
       top: 50%;
       transform: translateY(-50%);
       font-size: max(22px, calc(31.6 * var(--nu)));
+    }
+
+    .hero.sm .logo img {
+      height: 26px;
     }
 
     .hero.sm .nav-links {
@@ -1172,144 +1183,22 @@
       const prevBtn = document.getElementById("prev");
       const nextBtn = document.getElementById("next");
       const logoEl = document.getElementById("brand-logo");
-
-      logoEl.textContent = BRAND;
-      document.title = `${BRAND} — Hand-Carved Philippine Ironwood`;
-
-      const slideEls = [];
-      const dashEls = [];
-      const copyEls = [];
-
-      SLIDES.forEach((slide, idx) => {
-        const section = document.createElement("section");
-        section.className = "slide";
-        section.dataset.index = String(idx);
-        section.setAttribute("aria-hidden", idx === 0 ? "false" : "true");
-
-        for (const [key, value] of Object.entries(slide.colors)) {
-          section.style.setProperty(`--${key}`, value);
-        }
-
-        const headingTag = idx === 0 ? "h1" : "h2";
-        const fallbackUri = placeholderSvg(slide.silhouette);
-
-        section.innerHTML = `
-          <div class="art">
-            <div class="mv">
-              <div class="spot"></div>
-              <div class="ghost ghost-left">
-                <img class="ghost-img" alt="" aria-hidden="true">
-              </div>
-              <div class="ghost ghost-right">
-                <img class="ghost-img" alt="" aria-hidden="true">
-              </div>
-              <div class="shadow"></div>
-              <div class="product-wrap">
-                <div class="product-stage">
-                  <img class="product-img" alt="">
-                  <div class="product-sheen" aria-hidden="true"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="copy">
-            <span class="pill"></span>
-            <${headingTag} class="headline">
-              <span></span>
-              <span></span>
-            </${headingTag}>
-            <p class="body">
-              <span></span>
-              <span></span>
-            </p>
-            <div class="actions">
-              <a href="#shop" class="btn fill">Shop Now</a>
-              <a href="#" class="btn line">Learn More</a>
-            </div>
-          </div>
-        `;
-
-        const pillEl = section.querySelector(".pill");
-        const headSpans = section.querySelectorAll(".headline span");
-        const bodySpans = section.querySelectorAll(".body span");
-        const mainImg = section.querySelector(".product-img");
-        const ghostImgs = section.querySelectorAll(".ghost-img");
-        const sheenEl = section.querySelector(".product-sheen");
-        const copyEl = section.querySelector(".copy");
-
-        pillEl.textContent = slide.pill;
-        headSpans[0].textContent = slide.headline[0];
-        headSpans[1].textContent = slide.headline[1];
-        bodySpans[0].textContent = slide.body[0];
-        bodySpans[1].textContent = slide.body[1];
-
-        mainImg.alt = slide.alt;
-        sheenEl.style.setProperty("--mask-url", `url("${slide.image}")`);
-
-        let fellBack = false;
-        const applyFallback = () => {
-          if (fellBack) return;
-          fellBack = true;
-          mainImg.src = fallbackUri;
-          ghostImgs.forEach((img) => {
-            img.src = fallbackUri;
-          });
-          sheenEl.style.setProperty("--mask-url", `url("${fallbackUri}")`);
-        };
-
-        mainImg.addEventListener("error", applyFallback);
-        ghostImgs.forEach((img) => {
-          img.addEventListener("error", applyFallback);
-          img.src = slide.image;
-        });
-        mainImg.src = slide.image;
-
-        const shopBtn = section.querySelector(".btn.fill");
-        const learnBtn = section.querySelector(".btn.line");
-
-        shopBtn.addEventListener("click", (e) => {
-          e.preventDefault();
-          if (flyActive || chooserOpen) return;
-          clearQueuedStep();
-          restartAutoplay();
-          stopAutoplay();
-          refreshProducts();
-          if (reducedMotionQuery.matches) {
-            openChooser(idx, shopBtn);
-          } else {
-            flyToPill(idx, shopBtn);
-          }
-        });
-
-        learnBtn.addEventListener("click", (e) => e.preventDefault());
-
-        slidesRoot.appendChild(section);
-        slideEls.push(section);
-        copyEls.push(copyEl);
-
-        const dash = document.createElement("button");
-        dash.type = "button";
-        dash.className = "dash";
-        dash.setAttribute("role", "tab");
-        dash.setAttribute("aria-label", `Slide ${idx + 1}: ${slide.headline.join(" ")}`);
-        dash.setAttribute("aria-selected", idx === 0 ? "true" : "false");
-        dash.addEventListener("click", () => {
-          clearQueuedStep();
-          restartAutoplay();
-          if (idx !== current) {
-            go(idx, idx < current ? -1 : 1);
-          }
-        });
-        dashesRoot.appendChild(dash);
-        dashEls.push(dash);
-      });
-
+      const navLinksEl = document.querySelector(".nav-links");
       const navCtaEl = document.querySelector(".nav-cta");
       const chooserEl = document.getElementById("chooser");
       const chooserPanel = chooserEl.querySelector(".chooser-panel");
       const chooserCloseBtn = document.getElementById("chooser-close");
       const chooserSubtitle = document.getElementById("chooser-subtitle");
       const chooserList = document.getElementById("chooser-list");
+
+      logoEl.textContent = BRAND;
+      document.title = `${BRAND} — Hand-Carved Philippine Ironwood`;
+
+      const THEME_PALETTES = {
+        walnut: SLIDES[0].colors,
+        linen: SLIDES[1].colors,
+        charcoal: SLIDES[2].colors
+      };
 
       const MARKETPLACES = [
         {
@@ -1329,13 +1218,291 @@
         }
       ];
 
+      let activeSlides = SLIDES;
+      let slideEls = [];
+      let dashEls = [];
+      let copyEls = [];
+      let artEls = [];
+      let mvEls = [];
+
+      function slideSignature(list) {
+        return list.map((s) => [
+          s.id,
+          s.image,
+          s.pill,
+          s.headline.join("/"),
+          s.body.join("\n"),
+          s.alt,
+          s.colors.stage
+        ].join("|")).join("||");
+      }
+
+      function productToSlide(p, idx) {
+        const name = String((p && p.name) || "Magkuno Craft").trim();
+        const pill = String((p && p.hero_pill) || "").trim() || "HAND-CARVED";
+
+        const rawHead = String((p && p.hero_headline) || "").trim();
+        let headline;
+        if (rawHead.includes("/")) {
+          const parts = rawHead.split("/").map((s) => s.trim()).filter(Boolean);
+          headline = [parts[0] || name, parts[1] || "Craft"];
+        } else if (rawHead) {
+          const words = rawHead.split(/\s+/);
+          headline = words.length > 1 ? [words.slice(0, -1).join(" "), words[words.length - 1]] : [words[0], "Craft"];
+        } else {
+          const words = name.split(/\s+/);
+          headline = words.length > 1 ? [words.slice(0, -1).join(" "), words[words.length - 1]] : [words[0], "Craft"];
+        }
+
+        const rawBody = String((p && p.hero_body) || "").trim();
+        let body;
+        if (rawBody.includes("\n")) {
+          const lines = rawBody.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+          body = [lines[0] || "", lines[1] || ""];
+        } else if (rawBody) {
+          body = [rawBody, "Hand-carved Philippine ironwood (magkuno)."];
+        } else {
+          const desc = String((p && p.description) || "").trim();
+          const sentences = desc.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+          body = [
+            sentences[0] || `Hand-carved Philippine ironwood ${name.toLowerCase()}.`,
+            sentences[1] || "Dense, durable, and shaped by hand."
+          ];
+        }
+
+        const palette = THEME_PALETTES[p && p.theme] || THEME_PALETTES.walnut;
+        const silhouettes = ["tray", "board", "plate"];
+        const fallbackSil = silhouettes[idx % silhouettes.length];
+        const image = (p && typeof p.cutout_url === "string" && p.cutout_url.trim())
+          ? p.cutout_url.trim()
+          : `/assets/products/slide${(idx % 3) + 1}.png`;
+
+        return {
+          id: p.id,
+          image,
+          silhouette: fallbackSil,
+          alt: (p && p.alt_text) || `${name} hand-carved from Philippine ironwood (magkuno)`,
+          pill,
+          headline,
+          body,
+          colors: palette
+        };
+      }
+
+      function buildSlides(list, animateCurrent = false) {
+        if (typeof activeSwitch !== "undefined" && activeSwitch) {
+          endSwitch(false);
+        }
+
+        activeSlides = list.length ? list : SLIDES;
+        slidesRoot.innerHTML = "";
+        dashesRoot.innerHTML = "";
+        slideEls = [];
+        dashEls = [];
+        copyEls = [];
+
+        activeSlides.forEach((slide, idx) => {
+          const section = document.createElement("section");
+          section.className = "slide";
+          section.dataset.index = String(idx);
+          section.setAttribute("aria-hidden", idx === 0 ? "false" : "true");
+
+          for (const [key, value] of Object.entries(slide.colors)) {
+            section.style.setProperty(`--${key}`, value);
+          }
+
+          const headingTag = idx === 0 ? "h1" : "h2";
+          const fallbackUri = placeholderSvg(slide.silhouette);
+
+          section.innerHTML = `
+            <div class="art">
+              <div class="mv">
+                <div class="spot"></div>
+                <div class="ghost ghost-left">
+                  <img class="ghost-img" alt="" aria-hidden="true">
+                </div>
+                <div class="ghost ghost-right">
+                  <img class="ghost-img" alt="" aria-hidden="true">
+                </div>
+                <div class="shadow"></div>
+                <div class="product-wrap">
+                  <div class="product-stage">
+                    <img class="product-img" alt="">
+                    <div class="product-sheen" aria-hidden="true"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="copy">
+              <span class="pill"></span>
+              <${headingTag} class="headline">
+                <span></span>
+                <span></span>
+              </${headingTag}>
+              <p class="body">
+                <span></span>
+                <span></span>
+              </p>
+              <div class="actions">
+                <a href="#shop" class="btn fill">Shop Now</a>
+                <a href="#" class="btn line">Learn More</a>
+              </div>
+            </div>
+          `;
+
+          const pillEl = section.querySelector(".pill");
+          const headSpans = section.querySelectorAll(".headline span");
+          const bodySpans = section.querySelectorAll(".body span");
+          const mainImg = section.querySelector(".product-img");
+          const ghostImgs = section.querySelectorAll(".ghost-img");
+          const sheenEl = section.querySelector(".product-sheen");
+          const copyEl = section.querySelector(".copy");
+
+          pillEl.textContent = slide.pill;
+          headSpans[0].textContent = slide.headline[0];
+          headSpans[1].textContent = slide.headline[1];
+          bodySpans[0].textContent = slide.body[0];
+          bodySpans[1].textContent = slide.body[1];
+
+          mainImg.alt = slide.alt;
+          sheenEl.style.setProperty("--mask-url", `url("${slide.image}")`);
+
+          let fellBack = false;
+          const applyFallback = () => {
+            if (fellBack) return;
+            fellBack = true;
+            mainImg.src = fallbackUri;
+            ghostImgs.forEach((img) => {
+              img.src = fallbackUri;
+            });
+            sheenEl.style.setProperty("--mask-url", `url("${fallbackUri}")`);
+          };
+
+          mainImg.addEventListener("error", applyFallback);
+          ghostImgs.forEach((img) => {
+            img.addEventListener("error", applyFallback);
+            img.src = slide.image;
+          });
+          mainImg.src = slide.image;
+
+          const shopBtn = section.querySelector(".btn.fill");
+          const learnBtn = section.querySelector(".btn.line");
+
+          shopBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+            if (flyActive || chooserOpen) return;
+            clearQueuedStep();
+            restartAutoplay();
+            stopAutoplay();
+            refreshProducts();
+            if (reducedMotionQuery.matches) {
+              openChooser(idx, shopBtn);
+            } else {
+              flyToPill(idx, shopBtn);
+            }
+          });
+
+          learnBtn.addEventListener("click", (e) => e.preventDefault());
+
+          slidesRoot.appendChild(section);
+          slideEls.push(section);
+          copyEls.push(copyEl);
+
+          const dash = document.createElement("button");
+          dash.type = "button";
+          dash.className = "dash";
+          dash.setAttribute("role", "tab");
+          dash.setAttribute("aria-label", `Slide ${idx + 1}: ${slide.headline.join(" ")}`);
+          dash.setAttribute("aria-selected", idx === 0 ? "true" : "false");
+          dash.addEventListener("click", () => {
+            clearQueuedStep();
+            restartAutoplay();
+            if (idx !== current) {
+              go(idx, idx < current ? -1 : 1);
+            }
+          });
+          dashesRoot.appendChild(dash);
+          dashEls.push(dash);
+        });
+
+        artEls = slideEls.map((s) => s.querySelector(".art"));
+        mvEls = slideEls.map((s) => s.querySelector(".mv"));
+
+        if (typeof current !== "undefined") {
+          current = Math.min(current, activeSlides.length - 1);
+          fit();
+          setStaticSlide(current, animateCurrent && !reducedMotionQuery.matches);
+        }
+      }
+
       let productsCache = Array.isArray(window.PRODUCTS) ? window.PRODUCTS : [];
       let dataLayer = null;
       let activeChooserSlide = null;
 
       function getProductForSlide(idx) {
         const list = Array.isArray(productsCache) ? productsCache : [];
+        const slideObj = activeSlides[idx];
+        if (slideObj && slideObj.id) {
+          const byId = list.find((p) => p && p.id === slideObj.id);
+          if (byId) return byId;
+        }
         return list.find((p) => p && p.slide === idx + 1) || list[idx] || null;
+      }
+
+      function applySettingsToNav(settings) {
+        if (!settings) return;
+        const brandName = typeof settings.brand_name === "string" && settings.brand_name.trim()
+          ? settings.brand_name.trim()
+          : BRAND;
+        const logoUrl = typeof settings.logo_url === "string" ? settings.logo_url.trim() : "";
+        const safeLogoUrl = (/^https:\/\//i.test(logoUrl) || (logoUrl.startsWith("/") && !logoUrl.startsWith("//")))
+          ? logoUrl
+          : "";
+
+        logoEl.textContent = "";
+        if (safeLogoUrl) {
+          const img = document.createElement("img");
+          img.src = safeLogoUrl;
+          img.alt = brandName;
+          logoEl.appendChild(img);
+        } else {
+          logoEl.textContent = brandName;
+        }
+        document.title = `${brandName} — Hand-Carved Philippine Ironwood`;
+      }
+
+      function applyNavItems(items) {
+        if (!navLinksEl || !Array.isArray(items) || !items.length) return;
+        const kindHref = {
+          home: "#home",
+          shop: "#shop",
+          story: "#our-story",
+          contact: "#contact-us",
+          journal: "#journal"
+        };
+
+        navLinksEl.textContent = "";
+        items.forEach((item) => {
+          if (!item || item.visible === false) return;
+          const a = document.createElement("a");
+          a.textContent = String(item.label || "").trim();
+          if (!a.textContent) return;
+
+          if (item.kind === "custom") {
+            const rawUrl = typeof item.url === "string" ? item.url.trim() : "";
+            const isSafe = /^https:\/\//i.test(rawUrl) || (rawUrl.startsWith("/") && !rawUrl.startsWith("//"));
+            if (!isSafe) return;
+            a.href = rawUrl;
+            if (/^https:\/\//i.test(rawUrl)) {
+              a.target = "_blank";
+              a.rel = "noopener noreferrer";
+            }
+          } else {
+            a.href = kindHref[item.kind] || "#";
+            a.addEventListener("click", (e) => e.preventDefault());
+          }
+          navLinksEl.appendChild(a);
+        });
       }
 
       function refreshProducts() {
@@ -1343,6 +1510,19 @@
         dataLayer.getProducts().then((list) => {
           if (!Array.isArray(list) || !list.length) return;
           productsCache = list;
+
+          const featured = list
+            .filter((p) => p && p.published !== false && p.featured)
+            .sort((a, b) => (a.hero_order || a.slide || 0) - (b.hero_order || b.slide || 0))
+            .slice(0, 6);
+
+          if (featured.length) {
+            const nextSlides = featured.map(productToSlide);
+            if (slideSignature(nextSlides) !== slideSignature(activeSlides)) {
+              buildSlides(nextSlides, false);
+            }
+          }
+
           if (chooserOpen && activeChooserSlide !== null) {
             renderChooserContent(activeChooserSlide);
           }
@@ -1352,11 +1532,17 @@
       window.__attachDataLayer = (layer) => {
         dataLayer = layer;
         refreshProducts();
+        if (typeof layer.getSettings === "function") {
+          layer.getSettings().then(applySettingsToNav).catch(() => {});
+        }
+        if (typeof layer.getNav === "function") {
+          layer.getNav().then(applyNavItems).catch(() => {});
+        }
       };
 
       function checkAdminHash() {
         if (window.location.hash === "#admin") {
-          window.location.href = window.location.protocol === "file:" ? "admin/index.html" : "/admin/";
+          window.location.href = window.location.protocol === "file:" ? "admin/index.html" : "/admin";
         }
       }
       checkAdminHash();
@@ -1395,9 +1581,6 @@
       const QUEUE_MAX_AGE_MS = 1600;
 
       const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-      const artEls = slideEls.map((s) => s.querySelector(".art"));
-      const mvEls = slideEls.map((s) => s.querySelector(".mv"));
 
       let current = 0;
       let curU = 1;
@@ -1459,7 +1642,7 @@
       }
 
       function applyUI(idx) {
-        const data = SLIDES[idx];
+        const data = activeSlides[idx];
         hero.style.setProperty("--stage", data.colors.stage);
         hero.style.setProperty("--navInk", data.colors.navInk);
         dashEls.forEach((el, i) => {
@@ -1612,7 +1795,7 @@
       }
 
       function go(index, direction = 1) {
-        const total = SLIDES.length;
+        const total = activeSlides.length;
         const nextIdx = ((index % total) + total) % total;
         if (nextIdx === current) return;
 
@@ -1776,7 +1959,7 @@
       /* Phase 3: Marketplace Chooser & Flight */
       function renderChooserContent(slideIdx) {
         const product = getProductForSlide(slideIdx);
-        const productName = product ? product.name : SLIDES[slideIdx].headline.join(" ");
+        const productName = product ? product.name : activeSlides[slideIdx].headline.join(" ");
 
         chooserSubtitle.innerHTML = "";
         chooserSubtitle.appendChild(document.createTextNode("Available on official stores for "));
@@ -1981,7 +2164,7 @@
         const now = performance.now();
         if (now - q.time >= QUEUE_MAX_AGE_MS) return;
         const target = current + q.dir;
-        if (target < 0 || target >= SLIDES.length) return;
+        if (target < 0 || target >= activeSlides.length) return;
         lastStepTime = now;
         restartAutoplay();
         go(target, q.dir);
@@ -1993,7 +2176,7 @@
         if (elapsed >= STEP_LOCK_MS) {
           clearQueuedStep();
           const target = current + dir;
-          if (target < 0 || target >= SLIDES.length) {
+          if (target < 0 || target >= activeSlides.length) {
             restartAutoplay();
             return;
           }
@@ -2153,8 +2336,7 @@
         requestStep(dir);
       });
 
-      fit();
-      setStaticSlide(0, !reducedMotionQuery.matches);
+      buildSlides(SLIDES, true);
       scheduleAutoplay();
 
       requestAnimationFrame(() => {
@@ -2168,9 +2350,9 @@
     })();
   </script>
   <script type="module">
-    import { getProducts, trackMarketplaceClick } from "./data.js";
+    import { getProducts, getSettings, getNav, trackMarketplaceClick } from "./data.js";
     if (typeof window.__attachDataLayer === "function") {
-      window.__attachDataLayer({ getProducts, trackMarketplaceClick });
+      window.__attachDataLayer({ getProducts, getSettings, getNav, trackMarketplaceClick });
     }
   </script>
 </body>

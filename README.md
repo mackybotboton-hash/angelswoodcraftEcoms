@@ -1,19 +1,22 @@
-# Philippine Ironwood (Magkuno) Product Hero
+# Angels Woodcraft — Philippine Ironwood (Magkuno) Storefront
 
-Static product hero with a Supabase-backed Owner Center (`/admin`) for updating marketplace links (`Shopee`, `TikTok Shop`, `Lazada`) without touching code. If Supabase is unconfigured or offline, the public site falls back to `products.js`.
+Static product hero and Supabase-backed Owner Center (`/admin`) for **Angels Woodcraft** in Bretania, San Agustin, Surigao del Sur. If Supabase is unreachable or empty, the public site falls back to `products.js` and built-in defaults.
 
-## 1. Create the Supabase Project
+## 1. Create & Configure Supabase
 
-1. Open [Supabase](https://supabase.com/) and create a new project.
-2. Go to **Authentication -> Providers -> Email** (or **Authentication -> Sign In / Providers**) and disable public sign-ups (**Allow new users to sign up** = off).
+1. Open [Supabase](https://supabase.com/) and create a project.
+2. Go to **Authentication -> Providers -> Email** and disable public sign-ups (**Allow new users to sign up** = off).
 3. Go to **Authentication -> Users**, click **Add user -> Create new user** to create the single owner account (email + password), and copy the owner's **User UID**.
-4. Open `supabase/schema.sql`, replace `<OWNER_UID>` (all 4 occurrences) with that owner User UID, and paste + run the entire file in **Supabase -> SQL Editor -> New query**.
+4. **Initial schema (`supabase/schema.sql`)**: if setting up from scratch, replace `<OWNER_UID>` in `supabase/schema.sql` with the owner UID and run it in **SQL Editor -> New query**.
+5. **Phase 5 content & storage migration (`supabase/migrations/002_content.sql`)**:
+   - Open `supabase/migrations/002_content.sql` and replace `<OWNER_UID>` **once** inside `public.is_owner()`.
+   - Paste and run the entire file in **Supabase -> SQL Editor -> New query** (safe to re-run; preserves existing `products` and `clicks` rows and creates the `site-images` storage bucket).
 
 ## 2. Configure Project URL & Anon Key
 
-1. In Supabase, go to **Project Settings -> API** and copy your **Project URL** and **anon public** key.
-2. Open `supabase-config.js` and paste them into `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
-   - The Project URL and anon key are public by design; all write protection is enforced by Supabase Auth and Row Level Security in `supabase/schema.sql`. Never commit passwords or secret keys.
+1. In Supabase, go to **Project Settings -> API** and copy your **Project URL** and **anon / publishable** key.
+2. Paste them into `supabase-config.js` (`SUPABASE_URL` and `SUPABASE_ANON_KEY`).
+   - These client keys are public by design; all write protection is enforced by Supabase Auth and Row Level Security (`public.is_owner()`). Never commit passwords or secret keys.
 
 ## 3. Add Product Cutouts Before Pushing
 
@@ -26,8 +29,8 @@ Commit your three transparent PNG cutouts to the repository (each under ~1 MB):
 ## 4. Deploy on Vercel from GitHub
 
 1. Push this repository to GitHub (`.gitignore` excludes `node_modules/`, `.env*`, `*.log`, `.DS_Store`, and key files).
-2. In [Vercel](https://vercel.com/), click **Add New -> Project** and import your GitHub repository.
-3. Configure the build settings:
+2. `vercel.json` enables `cleanUrls: true` for static routes (`/admin` and future pages) with no server code.
+3. In [Vercel](https://vercel.com/), click **Add New -> Project**, import your GitHub repository, and set:
    - **Framework Preset:** `Other`
    - **Build Command:** *(leave empty / none)*
    - **Output Directory:** `.` *(project root)*
@@ -36,5 +39,5 @@ Commit your three transparent PNG cutouts to the repository (each under ~1 MB):
 ## 5. Post-Deploy Checklist
 
 - [ ] In **Supabase -> Authentication -> URL Configuration**, set **Site URL** to your live Vercel URL (e.g. `https://your-site.vercel.app`) and add any custom domain under **Redirect URLs**.
-- [ ] Visit `/admin` (or `/#admin`), sign in with your owner email and password, and save your Shopee, TikTok Shop, and Lazada links.
-- [ ] Reload the public site and test **Shop Now** and **Where to Buy** to verify only marketplaces with links appear, outbound links open in a new tab, and click counts update in `/admin`.
+- [ ] Visit `/admin` (or `/#admin`), sign in with your owner email and password, and manage **Products** (cutouts, WebP galleries, marketplace links, hero order/themes), **Categories**, **Nav bar**, **Brand & Contact**, and **Pages** (`story`, `contact`, `journal`).
+- [ ] Verify on the live site that **Shop Now** and **Where to Buy** show only marketplaces with links, open saved URLs, and record click counts in `/admin`.

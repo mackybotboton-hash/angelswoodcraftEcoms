@@ -1,0 +1,2177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>[BRAND] — Hand-Carved Philippine Ironwood</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      background: #0e0f0d;
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .hero {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      height: 100svh;
+      overflow: hidden;
+      background: var(--stage, #1a0f08);
+      color: var(--navInk, #ffffff);
+      --u: 1px;
+      --ox: 0px;
+      --oy: 0px;
+      --nu: 1px;
+      --mx: 0%;
+      --my: 0%;
+      --mb: var(--my);
+    }
+
+    .hero.is-init,
+    .hero.is-init *,
+    .hero.is-init *::before,
+    .hero.is-init *::after {
+      transition: none !important;
+    }
+
+    .hero.gx {
+      --mx: 7%;
+    }
+
+    .hero.gy {
+      --my: 6%;
+    }
+
+    .hero.sm {
+      --my: 9%;
+      --mb: 24%;
+    }
+
+    /* Slides & Dissolve */
+    .slides {
+      position: absolute;
+      inset: 0;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      background: var(--stage);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .slide.is-active {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      z-index: 2;
+    }
+
+    .mv {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: var(--stage);
+    }
+
+    .smear-clone {
+      pointer-events: none !important;
+      user-select: none;
+    }
+
+    .smear-clone .product-sheen {
+      display: none !important;
+    }
+
+    .out-clone .product-stage,
+    .out-clone .shadow,
+    .out-clone .product-sheen::before {
+      animation: none !important;
+    }
+
+    /* Stage / Art Block (1440 x 900 design frame) */
+    .art {
+      position: absolute;
+      left: var(--ox);
+      top: var(--oy);
+      width: calc(1440 * var(--u));
+      height: calc(900 * var(--u));
+      overflow: hidden;
+      z-index: 1;
+    }
+
+    .spot {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background: radial-gradient(
+        ellipse calc(450 * var(--u)) calc(310 * var(--u)) at calc(720 * var(--u)) calc(250 * var(--u)),
+        rgba(255, 240, 220, 0.16) 0%,
+        transparent 76%
+      );
+    }
+
+    @supports (color: color-mix(in srgb, red, white)) {
+      .spot {
+        background: radial-gradient(
+          ellipse calc(450 * var(--u)) calc(310 * var(--u)) at calc(720 * var(--u)) calc(250 * var(--u)),
+          color-mix(in srgb, var(--stage) 74%, #ffeed9 26%) 0%,
+          color-mix(in srgb, var(--stage) 88%, #ffeed9 12%) 46%,
+          transparent 76%
+        );
+      }
+    }
+
+    .ghost {
+      position: absolute;
+      top: calc(265 * var(--u));
+      width: calc(640 * var(--u));
+      height: calc(420 * var(--u));
+      transform: translate(-50%, -50%) scale(1.1);
+      opacity: 0.35;
+      filter: blur(calc(6 * var(--u)));
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .ghost-left {
+      left: calc(160 * var(--u));
+    }
+
+    .ghost-right {
+      left: calc(1280 * var(--u));
+    }
+
+    .ghost-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center;
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .shadow {
+      position: absolute;
+      left: calc(720 * var(--u));
+      top: calc(464 * var(--u));
+      width: calc(384 * var(--u));
+      height: calc(38 * var(--u));
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(
+        ellipse at center,
+        rgba(10, 6, 3, 0.56) 0%,
+        rgba(10, 6, 3, 0.24) 50%,
+        transparent 75%
+      );
+      filter: blur(calc(10 * var(--u)));
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .product-wrap {
+      position: absolute;
+      left: calc(720 * var(--u));
+      top: calc(265 * var(--u));
+      width: calc(640 * var(--u));
+      height: calc(420 * var(--u));
+      transform: translate(-50%, -50%);
+      z-index: 2;
+    }
+
+    .product-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    .product-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center;
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .product-sheen {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      -webkit-mask-image: var(--mask-url);
+      mask-image: var(--mask-url);
+      -webkit-mask-size: contain;
+      mask-size: contain;
+      -webkit-mask-position: center;
+      mask-position: center;
+      -webkit-mask-repeat: no-repeat;
+      mask-repeat: no-repeat;
+    }
+
+    .product-sheen::before {
+      content: "";
+      position: absolute;
+      inset: -20%;
+      background: linear-gradient(
+        112deg,
+        transparent 41%,
+        rgba(255, 255, 255, 0.38) 50%,
+        transparent 59%
+      );
+      transform: translateX(-105%);
+      opacity: 0;
+    }
+
+    .art::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      background:
+        linear-gradient(to right, var(--stage) 0%, transparent var(--mx)),
+        linear-gradient(to left, var(--stage) 0%, transparent var(--mx)),
+        linear-gradient(to bottom, var(--stage) 0%, transparent var(--my)),
+        linear-gradient(to top, var(--stage) 0%, transparent var(--mb));
+    }
+
+    /* Entrance Animation */
+    @keyframes productEnter {
+      0% {
+        transform: translateY(calc(30 * var(--u))) scale(0.96);
+        opacity: 0;
+      }
+      100% {
+        transform: translateY(0) scale(1);
+        opacity: 1;
+      }
+    }
+
+    @keyframes shadowEnter {
+      0% {
+        transform: translate(-50%, -50%) scale(0.7);
+        opacity: 0;
+      }
+      100% {
+        transform: translate(-50%, -50%) scale(1);
+        opacity: 1;
+      }
+    }
+
+    @keyframes sheenSweep {
+      0% {
+        transform: translateX(-105%);
+        opacity: 0;
+      }
+      8% {
+        opacity: 1;
+      }
+      92% {
+        opacity: 1;
+      }
+      100% {
+        transform: translateX(105%);
+        opacity: 0;
+      }
+    }
+
+    .slide.is-animating .product-stage {
+      animation: productEnter 900ms cubic-bezier(.2, .7, .2, 1) both;
+    }
+
+    .slide.is-animating .shadow {
+      animation: shadowEnter 900ms cubic-bezier(.2, .7, .2, 1) both;
+    }
+
+    .slide.is-animating .product-sheen::before {
+      animation: sheenSweep 1100ms cubic-bezier(.25, .46, .45, .94) 900ms 1 both;
+    }
+
+    /* Copy Block */
+    .copy {
+      position: absolute;
+      left: calc(var(--ox) + 320 * var(--u));
+      top: calc(var(--oy) + 491 * var(--u));
+      width: calc(801 * var(--u));
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      color: var(--ink);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: calc(43 * var(--u));
+      padding: 0 calc(19 * var(--u)) 0 calc(20.5 * var(--u));
+      border: calc(1.6 * var(--u)) solid var(--pill);
+      border-radius: 999px;
+      color: var(--pill);
+      font-family: 'Archivo', sans-serif;
+      font-weight: 760;
+      font-stretch: 115%;
+      font-size: calc(15.4 * var(--u));
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .headline {
+      margin-top: calc(12 * var(--u));
+      font-family: 'Archivo', sans-serif;
+      font-weight: 900;
+      font-stretch: 112%;
+      font-size: calc(83 * var(--u));
+      line-height: calc(71 * var(--u));
+      letter-spacing: -0.005em;
+      text-transform: uppercase;
+      color: var(--ink);
+    }
+
+    .headline span {
+      display: block;
+      white-space: nowrap;
+    }
+
+    .body {
+      margin-top: calc(8 * var(--u));
+      font-family: 'Inter', system-ui, sans-serif;
+      font-weight: 400;
+      font-size: calc(16 * var(--u));
+      line-height: calc(24 * var(--u));
+      color: var(--muted);
+    }
+
+    .body span {
+      display: block;
+    }
+
+    .actions {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      margin-top: calc(17 * var(--u));
+      gap: calc(15 * var(--u));
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: calc(152 * var(--u));
+      height: calc(45 * var(--u));
+      border-radius: 999px;
+      font-family: 'Inter', system-ui, sans-serif;
+      font-weight: 550;
+      font-size: calc(13.6 * var(--u));
+      text-decoration: none;
+      white-space: nowrap;
+      transition: transform 0.35s cubic-bezier(.2, .7, .2, 1);
+    }
+
+    .btn.fill {
+      background: var(--fill);
+      color: var(--fillInk);
+    }
+
+    .btn.line {
+      background: transparent;
+      border: calc(1.6 * var(--u)) solid var(--line);
+      color: var(--lineInk);
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+    }
+
+    /* Fixed UI */
+    header.nav {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: calc(78 * var(--nu));
+      z-index: 5;
+      color: var(--navInk);
+      transition: color 0.45s ease;
+    }
+
+    .logo {
+      position: absolute;
+      left: calc(112 * var(--nu));
+      top: calc(25 * var(--nu));
+      font-family: 'Newsreader', Georgia, serif;
+      font-weight: 600;
+      font-size: calc(31.6 * var(--nu));
+      letter-spacing: -0.01em;
+      line-height: 1.1;
+      color: inherit;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .nav-links {
+      position: absolute;
+      left: 50%;
+      top: calc(30.5 * var(--nu));
+      transform: translateX(calc(-174 * var(--nu)));
+      display: flex;
+      align-items: center;
+      gap: calc(44 * var(--nu));
+    }
+
+    .nav-links a {
+      font-family: 'Inter', system-ui, sans-serif;
+      font-weight: 400;
+      font-size: calc(13.5 * var(--nu));
+      line-height: 1;
+      color: inherit;
+      text-decoration: none;
+      opacity: 0.96;
+      white-space: nowrap;
+      transition: opacity 0.25s ease;
+    }
+
+    .nav-links a:hover {
+      opacity: 0.7;
+    }
+
+    .nav-right {
+      display: contents;
+    }
+
+    .nav-search {
+      position: absolute;
+      right: calc(226 * var(--nu));
+      top: calc(29 * var(--nu));
+      width: calc(20 * var(--nu));
+      height: calc(20 * var(--nu));
+      background: none;
+      border: none;
+      padding: 0;
+      color: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.96;
+      transition: opacity 0.25s ease;
+    }
+
+    .nav-search:hover {
+      opacity: 0.7;
+    }
+
+    .nav-cta {
+      position: absolute;
+      right: calc(102 * var(--nu));
+      top: calc(22 * var(--nu));
+      min-width: calc(104 * var(--nu));
+      height: calc(33 * var(--nu));
+      padding: 0 calc(12 * var(--nu));
+      border-radius: 999px;
+      background: #cd9f6e;
+      color: #16100a;
+      font-family: 'Inter', system-ui, sans-serif;
+      font-weight: 500;
+      font-size: calc(14.4 * var(--nu));
+      text-decoration: none;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+    }
+
+    .nav-cta:hover {
+      transform: translateY(-1px);
+    }
+
+    .arrow {
+      position: absolute;
+      top: calc(var(--oy) + 367 * var(--u));
+      z-index: 5;
+      width: max(32px, calc(46 * var(--u)));
+      height: max(32px, calc(46 * var(--u)));
+      border-radius: 50%;
+      border: none;
+      background: #fafafa;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.25s cubic-bezier(.2, .7, .2, 1);
+    }
+
+    #prev {
+      left: calc(20 * var(--nu));
+    }
+
+    #next {
+      right: calc(20 * var(--nu));
+    }
+
+    .arrow:hover {
+      transform: scale(1.06);
+    }
+
+    .arrow svg {
+      width: 42%;
+      height: 42%;
+      display: block;
+    }
+
+    #dashes {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      top: calc(var(--oy) + 843 * var(--u));
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      gap: calc(8 * var(--u));
+    }
+
+    .dash {
+      padding: 10px 0;
+      margin-top: -10px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+    }
+
+    .dash::before {
+      content: "";
+      display: block;
+      width: calc(46 * var(--u));
+      height: max(3px, calc(4 * var(--u)));
+      border-radius: 999px;
+      background: var(--navInk);
+      opacity: 0.32;
+      transition: opacity 0.45s ease, background-color 0.45s ease;
+    }
+
+    .dash.is-active::before {
+      opacity: 1;
+    }
+
+    /* Mobile / Small Layout */
+    .hero.sm .nav {
+      height: 64px;
+    }
+
+    .hero.sm .logo {
+      left: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: max(22px, calc(31.6 * var(--nu)));
+    }
+
+    .hero.sm .nav-links {
+      display: none;
+    }
+
+    .hero.sm .nav-right {
+      position: absolute;
+      right: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .hero.sm .nav-search {
+      position: static;
+      width: 20px;
+      height: 20px;
+    }
+
+    .hero.sm .nav-cta {
+      position: static;
+      height: 32px;
+      min-width: auto;
+      padding: 0 13px;
+      font-size: 13.5px;
+    }
+
+    .hero.sm .copy {
+      left: 16px;
+      right: 16px;
+      width: auto;
+      top: calc(var(--oy) + 505 * var(--u));
+    }
+
+    .hero.sm .pill {
+      height: 34px;
+      font-size: 12.5px;
+      padding: 0 15px 0 16px;
+      border-width: 1.5px;
+    }
+
+    .hero.sm .headline {
+      font-size: min(84px, 12.6vw);
+      line-height: 0.86;
+      margin-top: 14px;
+    }
+
+    .hero.sm .body {
+      font-size: 15px;
+      line-height: 22px;
+      max-width: 30em;
+      margin-top: 10px;
+    }
+
+    .hero.sm .actions {
+      margin-top: 16px;
+      gap: 12px;
+    }
+
+    .hero.sm .btn {
+      height: 44px;
+      width: auto;
+      padding: 0 24px;
+      font-size: 14.5px;
+      border-width: 1.5px;
+    }
+
+    .hero.sm #dashes {
+      top: auto;
+      bottom: 24px;
+      gap: 7px;
+    }
+
+    .hero.sm .dash {
+      margin-top: 0;
+      margin-bottom: -10px;
+    }
+
+    .hero.sm .dash::before {
+      width: 34px;
+      height: 3px;
+    }
+
+    .hero.sm .arrow {
+      width: 40px;
+      height: 40px;
+      top: calc(var(--oy) + 300 * var(--u));
+    }
+
+    .hero.sm #prev {
+      left: 12px;
+    }
+
+    .hero.sm #next {
+      right: 12px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hero,
+      .slide,
+      header.nav,
+      .dash::before,
+      .btn,
+      .arrow,
+      .nav-links a,
+      .nav-search,
+      .nav-cta,
+      .chooser,
+      .chooser-panel,
+      .mp-btn,
+      .chooser-close {
+        transition: none !important;
+      }
+
+      .chooser-panel {
+        transform: none !important;
+      }
+
+      .slide.is-animating .product-stage,
+      .slide.is-animating .shadow,
+      .slide.is-animating .product-sheen::before {
+        animation: none !important;
+      }
+
+      .product-sheen {
+        display: none;
+      }
+    }
+
+    /* Phase 3: Flying Product & Marketplace Chooser */
+    .fly-product {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 20;
+      pointer-events: none;
+      transform-origin: center center;
+      will-change: transform, opacity;
+    }
+
+    .fly-product img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center;
+      display: block;
+      filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.28));
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .chooser {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(8, 6, 4, 0.62);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.35s cubic-bezier(.2, .7, .2, 1), visibility 0.35s cubic-bezier(.2, .7, .2, 1);
+    }
+
+    .chooser.is-open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .chooser-panel {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      padding: 34px 28px 28px;
+      border-radius: 24px;
+      background: rgba(22, 16, 11, 0.88);
+      backdrop-filter: blur(22px) saturate(130%);
+      -webkit-backdrop-filter: blur(22px) saturate(130%);
+      border: 1px solid rgba(207, 158, 97, 0.28);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+      color: #f3e6d8;
+      transform: scale(0.94) translateY(8px);
+      opacity: 0;
+      transition: transform 0.35s cubic-bezier(.2, .7, .2, 1), opacity 0.35s cubic-bezier(.2, .7, .2, 1);
+    }
+
+    .chooser.is-open .chooser-panel {
+      transform: scale(1) translateY(0);
+      opacity: 1;
+    }
+
+    .chooser-close {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(207, 158, 97, 0.28);
+      background: rgba(255, 245, 232, 0.06);
+      color: #f3e6d8;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
+    }
+
+    .chooser-close:hover {
+      background: rgba(207, 158, 97, 0.18);
+      border-color: #cf9e61;
+      transform: scale(1.04);
+    }
+
+    .chooser-close:focus-visible,
+    .mp-btn:focus-visible {
+      outline: 2px solid #cf9e61;
+      outline-offset: 2px;
+    }
+
+    .chooser-title {
+      padding-right: 40px;
+      font-family: 'Archivo', sans-serif;
+      font-weight: 900;
+      font-stretch: 112%;
+      font-size: 26px;
+      line-height: 1.04;
+      letter-spacing: -0.005em;
+      text-transform: uppercase;
+      color: #f3e6d8;
+    }
+
+    .chooser-subtitle {
+      margin-top: 8px;
+      font-family: 'Inter', system-ui, sans-serif;
+      font-size: 14.5px;
+      line-height: 1.45;
+      color: #cdbba6;
+    }
+
+    .chooser-subtitle strong {
+      color: #cf9e61;
+      font-weight: 600;
+    }
+
+    .mp-list {
+      margin-top: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .mp-btn {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      width: 100%;
+      min-height: 54px;
+      padding: 12px 20px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(207, 158, 97, 0.36);
+      background: rgba(255, 245, 232, 0.06);
+      color: #f3e6d8;
+      font-family: 'Inter', system-ui, sans-serif;
+      font-weight: 550;
+      font-size: 15px;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 0.28s cubic-bezier(.2, .7, .2, 1), background-color 0.28s ease, border-color 0.28s ease;
+    }
+
+    .mp-btn:hover {
+      background: rgba(207, 158, 97, 0.16);
+      border-color: #cf9e61;
+      transform: translateY(-1px);
+    }
+
+    .mp-mark {
+      width: 24px;
+      height: 24px;
+      flex: 0 0 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #cf9e61;
+    }
+
+    .mp-label {
+      flex: 1;
+      text-align: left;
+    }
+
+    .mp-ext {
+      width: 16px;
+      height: 16px;
+      flex: 0 0 16px;
+      opacity: 0.72;
+      color: #cf9e61;
+    }
+
+    .chooser.sm {
+      align-items: flex-end;
+      padding: 0;
+    }
+
+    .chooser.sm .chooser-panel {
+      max-width: 100%;
+      border-radius: 24px 24px 0 0;
+      border-bottom: none;
+      padding: 24px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+      transform: translateY(28px);
+    }
+
+    .chooser.sm.is-open .chooser-panel {
+      transform: translateY(0);
+    }
+
+    .chooser.sm .chooser-panel::before {
+      content: "";
+      display: block;
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(243, 230, 216, 0.26);
+      margin: -8px auto 16px;
+    }
+
+    .chooser.sm .chooser-close {
+      width: 44px;
+      height: 44px;
+      top: 14px;
+      right: 14px;
+    }
+
+    .chooser.sm .mp-btn {
+      min-height: 52px;
+    }
+
+    @media (max-width: 820px), (orientation: portrait) {
+      .chooser {
+        align-items: flex-end;
+        padding: 0;
+      }
+
+      .chooser-panel {
+        max-width: 100%;
+        border-radius: 24px 24px 0 0;
+        border-bottom: none;
+        padding: 24px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+        transform: translateY(28px);
+      }
+
+      .chooser.is-open .chooser-panel {
+        transform: translateY(0);
+      }
+
+      .chooser-panel::before {
+        content: "";
+        display: block;
+        width: 40px;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(243, 230, 216, 0.26);
+        margin: -8px auto 16px;
+      }
+
+      .chooser-close {
+        width: 44px;
+        height: 44px;
+        top: 14px;
+        right: 14px;
+      }
+
+      .mp-btn {
+        min-height: 52px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="hero is-init" id="hero">
+    <div class="slides" id="slides"></div>
+
+    <header class="nav">
+      <a href="#top" class="logo" id="brand-logo">[BRAND]</a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#home">Home</a>
+        <a href="#shop">Shop</a>
+        <a href="#our-story">Our Story</a>
+        <a href="#contact-us">Contact Us</a>
+        <a href="#journal">Journal</a>
+      </nav>
+      <div class="nav-right">
+        <button type="button" class="nav-search" aria-label="Search">
+          <svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="7"></circle>
+            <line x1="16" y1="16" x2="21.5" y2="21.5"></line>
+          </svg>
+        </button>
+        <a href="#where-to-buy" class="nav-cta">Where to Buy</a>
+      </div>
+    </header>
+
+    <button type="button" class="arrow" id="prev" aria-label="Previous slide">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#0b0f18" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6"></polyline>
+      </svg>
+    </button>
+
+    <button type="button" class="arrow" id="next" aria-label="Next slide">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#0b0f18" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="9 18 15 12 9 6"></polyline>
+      </svg>
+    </button>
+
+    <div id="dashes" role="tablist" aria-label="Product slides"></div>
+  </main>
+
+  <div class="chooser" id="chooser" role="dialog" aria-modal="true" aria-labelledby="chooser-title" aria-describedby="chooser-subtitle" aria-hidden="true" inert>
+    <div class="chooser-panel" role="document">
+      <button type="button" class="chooser-close" id="chooser-close" aria-label="Close marketplace chooser">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+        </svg>
+      </button>
+      <h2 class="chooser-title" id="chooser-title">Where would you like to shop?</h2>
+      <p class="chooser-subtitle" id="chooser-subtitle"></p>
+      <div class="mp-list" id="chooser-list"></div>
+    </div>
+  </div>
+
+  <script src="products.js"></script>
+  <script>
+    (() => {
+      const BRAND = "[BRAND]";
+
+      const SLIDES = [
+        {
+          id: "feast-tray",
+          image: "/assets/products/slide1.png",
+          silhouette: "tray",
+          alt: "Hand-carved Philippine ironwood (magkuno) heirloom lechon-style serving tray showcasing rich dark heartwood and sweeping natural grain",
+          pill: "HAND-CARVED",
+          headline: ["Feast", "Tray"],
+          body: [
+            "Carved from one piece of Philippine ironwood (magkuno).",
+            "Made for the table that gathers everyone."
+          ],
+          colors: {
+            stage: "#1a0f08",
+            ink: "#f3e6d8",
+            muted: "#cdbba6",
+            pill: "#d9a86c",
+            fill: "#d0a473",
+            fillInk: "#15100a",
+            line: "#cf9e61",
+            lineInk: "#ffffff",
+            navInk: "#ffffff"
+          }
+        },
+        {
+          id: "grand-board",
+          image: "/assets/products/slide2.png",
+          silhouette: "board",
+          alt: "Long hand-carved Philippine ironwood (magkuno) serving board with sculpted handle and dense, deep-polished grain",
+          pill: "WITH HANDLE",
+          headline: ["Grand", "Board"],
+          body: [
+            "A long, deep-polished board for platters and sharing.",
+            "Dense, strong and made to last."
+          ],
+          colors: {
+            stage: "#d9cfc1",
+            ink: "#1b110b",
+            muted: "#4a3b30",
+            pill: "#8a5d28",
+            fill: "#cf9e61",
+            fillInk: "#15100a",
+            line: "#1b110b",
+            lineInk: "#1b110b",
+            navInk: "#1b110b"
+          }
+        },
+        {
+          id: "round-plate",
+          image: "/assets/products/slide3.png",
+          silhouette: "plate",
+          alt: "Smooth, hand-finished round Philippine ironwood (magkuno) plate revealing interlocking dark mineral-toned wood grain",
+          pill: "EVERYDAY",
+          headline: ["Round", "Plate"],
+          body: [
+            "Smooth, hand-finished ironwood for everyday meals.",
+            "Natural grain, no two alike."
+          ],
+          colors: {
+            stage: "#0e0f0d",
+            ink: "#f1e7da",
+            muted: "#c8baa7",
+            pill: "#d9a86c",
+            fill: "#d0a473",
+            fillInk: "#15100a",
+            line: "#cf9e61",
+            lineInk: "#ffffff",
+            navInk: "#ffffff"
+          }
+        }
+      ];
+
+      function placeholderSvg(kind) {
+        const shapes = {
+          tray: `
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+              <defs>
+                <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#8b6b50" stop-opacity="0.92"/>
+                  <stop offset="55%" stop-color="#694d36" stop-opacity="0.95"/>
+                  <stop offset="100%" stop-color="#4e3725" stop-opacity="0.92"/>
+                </linearGradient>
+                <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#a88464" stop-opacity="0.55"/>
+                  <stop offset="100%" stop-color="#3c2819" stop-opacity="0.45"/>
+                </linearGradient>
+              </defs>
+              <path d="M56 178 C72 132 184 108 320 108 C456 108 568 132 584 178 C598 220 568 272 522 296 C462 326 392 336 320 336 C248 336 178 326 118 296 C72 272 42 220 56 178 Z" fill="url(#g)"/>
+              <ellipse cx="320" cy="202" rx="228" ry="82" fill="url(#rim)" opacity="0.65"/>
+              <path d="M120 202 C164 162 246 148 320 148 C394 148 476 162 520 202 C476 244 394 260 320 260 C246 260 164 244 120 202 Z" fill="#593f2b" opacity="0.45"/>
+              <path d="M36 166 C48 150 74 150 86 168 L94 196 C72 204 46 202 34 186 Z" fill="url(#g)"/>
+              <path d="M604 166 C592 150 566 150 554 168 L546 196 C568 204 594 202 606 186 Z" fill="url(#g)"/>
+            </svg>
+          `,
+          board: `
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+              <defs>
+                <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#87674c" stop-opacity="0.92"/>
+                  <stop offset="55%" stop-color="#654a34" stop-opacity="0.95"/>
+                  <stop offset="100%" stop-color="#4a3423" stop-opacity="0.92"/>
+                </linearGradient>
+              </defs>
+              <path d="M58 172 C58 144 82 126 116 126 L432 126 C462 126 482 146 492 172 L566 172 C584 172 596 186 596 204 C596 222 584 236 566 236 L492 236 C482 262 462 282 432 282 L116 282 C82 282 58 264 58 236 Z" fill="url(#g)"/>
+              <rect x="86" y="148" width="376" height="112" rx="34" fill="#563c29" opacity="0.35"/>
+              <circle cx="558" cy="204" r="10" fill="#2e1f14" opacity="0.5"/>
+            </svg>
+          `,
+          plate: `
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+              <defs>
+                <radialGradient id="g" cx="46%" cy="40%" r="60%">
+                  <stop offset="0%" stop-color="#8f6f54" stop-opacity="0.92"/>
+                  <stop offset="68%" stop-color="#684d37" stop-opacity="0.95"/>
+                  <stop offset="100%" stop-color="#483221" stop-opacity="0.92"/>
+                </radialGradient>
+              </defs>
+              <circle cx="320" cy="212" r="168" fill="url(#g)"/>
+              <circle cx="320" cy="212" r="136" fill="none" stroke="#9d7b5e" stroke-opacity="0.32" stroke-width="4"/>
+              <circle cx="320" cy="212" r="118" fill="#4f3725" opacity="0.35"/>
+            </svg>
+          `
+        };
+        const svg = (shapes[kind] || shapes.tray).replace(/\s+/g, " ").trim();
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      }
+
+      const hero = document.getElementById("hero");
+      const slidesRoot = document.getElementById("slides");
+      const dashesRoot = document.getElementById("dashes");
+      const prevBtn = document.getElementById("prev");
+      const nextBtn = document.getElementById("next");
+      const logoEl = document.getElementById("brand-logo");
+
+      logoEl.textContent = BRAND;
+      document.title = `${BRAND} — Hand-Carved Philippine Ironwood`;
+
+      const slideEls = [];
+      const dashEls = [];
+      const copyEls = [];
+
+      SLIDES.forEach((slide, idx) => {
+        const section = document.createElement("section");
+        section.className = "slide";
+        section.dataset.index = String(idx);
+        section.setAttribute("aria-hidden", idx === 0 ? "false" : "true");
+
+        for (const [key, value] of Object.entries(slide.colors)) {
+          section.style.setProperty(`--${key}`, value);
+        }
+
+        const headingTag = idx === 0 ? "h1" : "h2";
+        const fallbackUri = placeholderSvg(slide.silhouette);
+
+        section.innerHTML = `
+          <div class="art">
+            <div class="mv">
+              <div class="spot"></div>
+              <div class="ghost ghost-left">
+                <img class="ghost-img" alt="" aria-hidden="true">
+              </div>
+              <div class="ghost ghost-right">
+                <img class="ghost-img" alt="" aria-hidden="true">
+              </div>
+              <div class="shadow"></div>
+              <div class="product-wrap">
+                <div class="product-stage">
+                  <img class="product-img" alt="">
+                  <div class="product-sheen" aria-hidden="true"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="copy">
+            <span class="pill"></span>
+            <${headingTag} class="headline">
+              <span></span>
+              <span></span>
+            </${headingTag}>
+            <p class="body">
+              <span></span>
+              <span></span>
+            </p>
+            <div class="actions">
+              <a href="#shop" class="btn fill">Shop Now</a>
+              <a href="#" class="btn line">Learn More</a>
+            </div>
+          </div>
+        `;
+
+        const pillEl = section.querySelector(".pill");
+        const headSpans = section.querySelectorAll(".headline span");
+        const bodySpans = section.querySelectorAll(".body span");
+        const mainImg = section.querySelector(".product-img");
+        const ghostImgs = section.querySelectorAll(".ghost-img");
+        const sheenEl = section.querySelector(".product-sheen");
+        const copyEl = section.querySelector(".copy");
+
+        pillEl.textContent = slide.pill;
+        headSpans[0].textContent = slide.headline[0];
+        headSpans[1].textContent = slide.headline[1];
+        bodySpans[0].textContent = slide.body[0];
+        bodySpans[1].textContent = slide.body[1];
+
+        mainImg.alt = slide.alt;
+        sheenEl.style.setProperty("--mask-url", `url("${slide.image}")`);
+
+        let fellBack = false;
+        const applyFallback = () => {
+          if (fellBack) return;
+          fellBack = true;
+          mainImg.src = fallbackUri;
+          ghostImgs.forEach((img) => {
+            img.src = fallbackUri;
+          });
+          sheenEl.style.setProperty("--mask-url", `url("${fallbackUri}")`);
+        };
+
+        mainImg.addEventListener("error", applyFallback);
+        ghostImgs.forEach((img) => {
+          img.addEventListener("error", applyFallback);
+          img.src = slide.image;
+        });
+        mainImg.src = slide.image;
+
+        const shopBtn = section.querySelector(".btn.fill");
+        const learnBtn = section.querySelector(".btn.line");
+
+        shopBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          if (flyActive || chooserOpen) return;
+          clearQueuedStep();
+          restartAutoplay();
+          stopAutoplay();
+          refreshProducts();
+          if (reducedMotionQuery.matches) {
+            openChooser(idx, shopBtn);
+          } else {
+            flyToPill(idx, shopBtn);
+          }
+        });
+
+        learnBtn.addEventListener("click", (e) => e.preventDefault());
+
+        slidesRoot.appendChild(section);
+        slideEls.push(section);
+        copyEls.push(copyEl);
+
+        const dash = document.createElement("button");
+        dash.type = "button";
+        dash.className = "dash";
+        dash.setAttribute("role", "tab");
+        dash.setAttribute("aria-label", `Slide ${idx + 1}: ${slide.headline.join(" ")}`);
+        dash.setAttribute("aria-selected", idx === 0 ? "true" : "false");
+        dash.addEventListener("click", () => {
+          clearQueuedStep();
+          restartAutoplay();
+          if (idx !== current) {
+            go(idx, idx < current ? -1 : 1);
+          }
+        });
+        dashesRoot.appendChild(dash);
+        dashEls.push(dash);
+      });
+
+      const navCtaEl = document.querySelector(".nav-cta");
+      const chooserEl = document.getElementById("chooser");
+      const chooserPanel = chooserEl.querySelector(".chooser-panel");
+      const chooserCloseBtn = document.getElementById("chooser-close");
+      const chooserSubtitle = document.getElementById("chooser-subtitle");
+      const chooserList = document.getElementById("chooser-list");
+
+      const MARKETPLACES = [
+        {
+          key: "shopee",
+          label: "Shopee",
+          icon: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.2 12H6.2L5 8z"/><path d="M8.5 8a3.5 3.5 0 0 1 7 0"/><path d="M14 12.2c-.6-.6-3.2-.8-3.4.9-.2 1.7 3.8 1.2 3.6 3.1-.2 1.7-3 1.7-4 .7"/></svg>`
+        },
+        {
+          key: "tiktok",
+          label: "TikTok Shop",
+          icon: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4v10.5a3.5 3.5 0 1 1-3-3.46"/><path d="M14 4c.9 2.4 2.7 4 5 4.2"/></svg>`
+        },
+        {
+          key: "lazada",
+          label: "Lazada",
+          icon: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-8.4-9.2C2.5 7 5.2 4.5 8.2 5.4c1.6.5 2.9 1.6 3.8 3 .9-1.4 2.2-2.5 3.8-3 3-.9 5.7 1.6 4.6 5.4C19 15.6 12 20 12 20z"/></svg>`
+        }
+      ];
+
+      let productsCache = Array.isArray(window.PRODUCTS) ? window.PRODUCTS : [];
+      let dataLayer = null;
+      let activeChooserSlide = null;
+
+      function getProductForSlide(idx) {
+        const list = Array.isArray(productsCache) ? productsCache : [];
+        return list.find((p) => p && p.slide === idx + 1) || list[idx] || null;
+      }
+
+      function refreshProducts() {
+        if (!dataLayer || typeof dataLayer.getProducts !== "function") return;
+        dataLayer.getProducts().then((list) => {
+          if (!Array.isArray(list) || !list.length) return;
+          productsCache = list;
+          if (chooserOpen && activeChooserSlide !== null) {
+            renderChooserContent(activeChooserSlide);
+          }
+        }).catch(() => {});
+      }
+
+      window.__attachDataLayer = (layer) => {
+        dataLayer = layer;
+        refreshProducts();
+      };
+
+      function checkAdminHash() {
+        if (window.location.hash === "#admin") {
+          window.location.href = window.location.protocol === "file:" ? "admin/index.html" : "/admin/";
+        }
+      }
+      checkAdminHash();
+      window.addEventListener("hashchange", checkAdminHash);
+
+      document.querySelectorAll(".nav-links a, .logo").forEach((link) => {
+        link.addEventListener("click", (e) => e.preventDefault());
+      });
+
+      navCtaEl.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (flyActive || chooserOpen) return;
+        clearQueuedStep();
+        stopAutoplay();
+        refreshProducts();
+        openChooser(current, navCtaEl);
+      });
+
+      const K = 2302;
+      const P = 2.4;
+      const oldCopy = 1.13;
+      const A = 214;
+      const T0 = 0.533;
+      const TAU = 0.197;
+      const CAP = 900;
+      const inArt = 0.47;
+      const F0 = 0.18;
+      const F1 = 0.82;
+      const END = 1.7;
+      const V0 = 750;
+      const KS = 0.07;
+
+      const STAGE_OPACITIES = [1, 0.5, 1 / 3, 0.25];
+      const AUTOPLAY_MS = 4500;
+      const STEP_LOCK_MS = 1100;
+      const QUEUE_MAX_AGE_MS = 1600;
+
+      const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+      const artEls = slideEls.map((s) => s.querySelector(".art"));
+      const mvEls = slideEls.map((s) => s.querySelector(".mv"));
+
+      let current = 0;
+      let curU = 1;
+      let activeSwitch = null;
+      let autoplayTimer = 0;
+      let lastStepTime = -Infinity;
+      let queuedStep = null;
+      let queueTimer = 0;
+      let chooserOpen = false;
+      let flyActive = false;
+      let lastFocusTrigger = null;
+
+      function fit() {
+        const W = hero.clientWidth || window.innerWidth;
+        const H = hero.clientHeight || window.innerHeight;
+        const sm = W <= 820 || H > W;
+
+        hero.classList.toggle("sm", sm);
+        chooserEl.classList.toggle("sm", sm);
+
+        let u, ox, oy, nu;
+
+        if (!sm) {
+          const contain = Math.min(W / 1440, H / 900);
+          const cover = Math.max(W / 1440, H / 900);
+          nu = Math.min(W / 1440, Math.max(H / 900, 0.8));
+          u = Math.min(cover, contain * 1.12, (H - 68 * nu) / 790);
+          ox = (W - 1440 * u) / 2;
+          oy = Math.min((H - 900 * u) / 2, H - 870 * u);
+        } else {
+          let tallest = 0;
+          for (const el of copyEls) {
+            if (el.offsetHeight > tallest) tallest = el.offsetHeight;
+          }
+          const copyH = Math.max(240, tallest);
+          const navH = 64;
+          const dashH = 64;
+          u = Math.max(0.15, Math.min(W / 600, (H - navH - dashH - copyH - 8) / 425));
+          ox = W / 2 - 728 * u;
+          oy = navH + Math.max(0, (H - navH - dashH - (425 * u + copyH)) / 2) - 80 * u;
+          nu = Math.max(0.62, Math.min(W / 760, 1));
+        }
+
+        curU = u;
+        hero.style.setProperty("--u", `${u}px`);
+        hero.style.setProperty("--ox", `${ox}px`);
+        hero.style.setProperty("--oy", `${oy}px`);
+        hero.style.setProperty("--nu", `${nu}px`);
+
+        const gx = ox > 0.5 || ox + 1440 * u < W - 0.5;
+        const gy = oy > 0.5;
+        hero.classList.toggle("gx", gx);
+        hero.classList.toggle("gy", gy);
+      }
+
+      function smoothstep(x) {
+        const c = x < 0 ? 0 : x > 1 ? 1 : x;
+        return c * c * (3 - 2 * c);
+      }
+
+      function applyUI(idx) {
+        const data = SLIDES[idx];
+        hero.style.setProperty("--stage", data.colors.stage);
+        hero.style.setProperty("--navInk", data.colors.navInk);
+        dashEls.forEach((el, i) => {
+          const active = i === idx;
+          el.classList.toggle("is-active", active);
+          el.setAttribute("aria-selected", active ? "true" : "false");
+        });
+      }
+
+      function createStageClones(artEl, mvEl, isOutgoing) {
+        const clones = [];
+        for (let i = 0; i < 3; i++) {
+          const clone = mvEl.cloneNode(true);
+          clone.classList.add("smear-clone");
+          if (isOutgoing) clone.classList.add("out-clone");
+          clone.inert = true;
+          clone.setAttribute("aria-hidden", "true");
+          clone.querySelectorAll("img").forEach((img) => {
+            img.alt = "";
+          });
+          clone.style.opacity = "0.001";
+          artEl.appendChild(clone);
+          clones.push(clone);
+        }
+        return clones;
+      }
+
+      function createCopyClones(slideEl, copyEl) {
+        const clones = [];
+        for (let i = 0; i < 9; i++) {
+          const clone = copyEl.cloneNode(true);
+          clone.classList.add("smear-clone");
+          clone.inert = true;
+          clone.setAttribute("aria-hidden", "true");
+          clone.querySelectorAll("a, button").forEach((el) => {
+            el.setAttribute("tabindex", "-1");
+          });
+          clone.querySelectorAll("img").forEach((img) => {
+            img.alt = "";
+          });
+          clone.style.opacity = "0.001";
+          slideEl.appendChild(clone);
+          clones.push(clone);
+        }
+        return clones;
+      }
+
+      function spreadStage(layers, xDesign, speed, u) {
+        const L = Math.min(220, Math.max(0, speed - V0) * KS);
+        if (L < 1.5) {
+          const tx = `translate3d(${xDesign * u}px,0,0)`;
+          for (let j = 0; j < layers.length; j++) {
+            layers[j].style.transform = tx;
+            layers[j].style.opacity = j === 0 ? "1" : "0.001";
+          }
+          return;
+        }
+        const n = layers.length;
+        for (let j = 0; j < n; j++) {
+          const offset = (j / (n - 1) - 0.5) * L;
+          layers[j].style.transform = `translate3d(${(xDesign + offset) * u}px,0,0)`;
+          layers[j].style.opacity = String(STAGE_OPACITIES[j]);
+        }
+      }
+
+      function spreadCopy(layers, xDesign, speed, u) {
+        const L = Math.min(220, Math.max(0, speed - V0) * KS);
+        if (L < 1.5) {
+          const tx = `translate3d(${xDesign * u}px,0,0)`;
+          for (let j = 0; j < layers.length; j++) {
+            layers[j].style.transform = tx;
+            layers[j].style.opacity = j === 0 ? "1" : "0.001";
+          }
+          return;
+        }
+        const w = 1 - 0.75 * Math.min(1, L / 20);
+        const wStr = String(w);
+        const n = layers.length;
+        for (let j = 0; j < n; j++) {
+          const offset = (j / (n - 1) - 0.5) * L;
+          layers[j].style.transform = `translate3d(${(xDesign + offset) * u}px,0,0)`;
+          layers[j].style.opacity = wStr;
+        }
+      }
+
+      function endSwitch(finalizeUI = true) {
+        const sw = activeSwitch;
+        if (!sw) return;
+        activeSwitch = null;
+
+        if (sw.rafId) cancelAnimationFrame(sw.rafId);
+
+        for (const clone of sw.clones) {
+          clone.remove();
+        }
+
+        sw.outMv.style.transform = "";
+        sw.outMv.style.opacity = "";
+        sw.outCopy.style.transform = "";
+        sw.outCopy.style.opacity = "";
+        sw.inMv.style.transform = "";
+        sw.inMv.style.opacity = "";
+        sw.inCopy.style.transform = "";
+        sw.inCopy.style.opacity = "";
+
+        sw.outSlide.style.opacity = "0";
+        sw.outSlide.style.visibility = "hidden";
+        sw.outSlide.style.zIndex = "1";
+        sw.outSlide.style.pointerEvents = "none";
+        sw.outSlide.classList.remove("is-active", "is-animating");
+        sw.outSlide.setAttribute("aria-hidden", "true");
+
+        sw.inSlide.style.opacity = "1";
+        sw.inSlide.style.visibility = "visible";
+        sw.inSlide.style.zIndex = "2";
+        sw.inSlide.style.pointerEvents = "auto";
+        sw.inSlide.classList.add("is-active");
+        sw.inSlide.setAttribute("aria-hidden", "false");
+
+        if (finalizeUI && !sw.uiSwitched) {
+          applyUI(sw.inIdx);
+        }
+      }
+
+      function setStaticSlide(idx, animateEntrance) {
+        current = idx;
+        slideEls.forEach((el, i) => {
+          const active = i === idx;
+          mvEls[i].style.transform = "";
+          mvEls[i].style.opacity = "";
+          copyEls[i].style.transform = "";
+          copyEls[i].style.opacity = "";
+
+          el.style.opacity = active ? "1" : "0";
+          el.style.visibility = active ? "visible" : "hidden";
+          el.style.zIndex = active ? "2" : "1";
+          el.style.pointerEvents = active ? "auto" : "none";
+          el.classList.toggle("is-active", active);
+          el.setAttribute("aria-hidden", active ? "false" : "true");
+
+          if (active && animateEntrance) {
+            el.classList.remove("is-animating");
+            void el.offsetWidth;
+            el.classList.add("is-animating");
+          } else {
+            el.classList.remove("is-animating");
+          }
+        });
+        applyUI(idx);
+      }
+
+      function go(index, direction = 1) {
+        const total = SLIDES.length;
+        const nextIdx = ((index % total) + total) % total;
+        if (nextIdx === current) return;
+
+        const d = direction < 0 ? -1 : 1;
+
+        if (reducedMotionQuery.matches) {
+          if (activeSwitch) endSwitch(false);
+          setStaticSlide(nextIdx, false);
+          return;
+        }
+
+        const carry = activeSwitch ? activeSwitch.curCopyX : 0;
+        if (activeSwitch) endSwitch(false);
+
+        const outIdx = current;
+        current = nextIdx;
+
+        for (let i = 0; i < total; i++) {
+          if (i !== outIdx && i !== nextIdx) {
+            const el = slideEls[i];
+            el.querySelectorAll(".smear-clone").forEach((c) => c.remove());
+            mvEls[i].style.transform = "";
+            mvEls[i].style.opacity = "";
+            copyEls[i].style.transform = "";
+            copyEls[i].style.opacity = "";
+            el.style.opacity = "0";
+            el.style.visibility = "hidden";
+            el.style.zIndex = "1";
+            el.style.pointerEvents = "none";
+            el.classList.remove("is-active", "is-animating");
+            el.setAttribute("aria-hidden", "true");
+          }
+        }
+
+        const outSlide = slideEls[outIdx];
+        const inSlide = slideEls[nextIdx];
+        const outMv = mvEls[outIdx];
+        const outCopy = copyEls[outIdx];
+        const inMv = mvEls[nextIdx];
+        const inCopy = copyEls[nextIdx];
+
+        outSlide.style.zIndex = "1";
+        outSlide.style.opacity = "1";
+        outSlide.style.visibility = "visible";
+        outSlide.style.pointerEvents = "none";
+        outSlide.classList.remove("is-active");
+        outSlide.setAttribute("aria-hidden", "true");
+
+        inSlide.style.zIndex = "2";
+        inSlide.style.opacity = "0.001";
+        inSlide.style.visibility = "visible";
+        inSlide.style.pointerEvents = "auto";
+        inSlide.classList.add("is-active");
+        inSlide.setAttribute("aria-hidden", "false");
+
+        const outMvClones = createStageClones(artEls[outIdx], outMv, true);
+        const outCopyClones = createCopyClones(outSlide, outCopy);
+        const inMvClones = createStageClones(artEls[nextIdx], inMv, false);
+        const inCopyClones = createCopyClones(inSlide, inCopy);
+
+        inSlide.classList.remove("is-animating");
+        void inSlide.offsetWidth;
+        inSlide.classList.add("is-animating");
+
+        const sw = {
+          rafId: 0,
+          outIdx,
+          inIdx: nextIdx,
+          d,
+          carry,
+          startTime: performance.now(),
+          uiSwitched: false,
+          outHidden: false,
+          curCopyX: d * CAP,
+          outSlide,
+          inSlide,
+          outMv,
+          outCopy,
+          inMv,
+          inCopy,
+          outMvLayers: [outMv, ...outMvClones],
+          outCopyLayers: [outCopy, ...outCopyClones],
+          inMvLayers: [inMv, ...inMvClones],
+          inCopyLayers: [inCopy, ...inCopyClones],
+          clones: [...outMvClones, ...outCopyClones, ...inMvClones, ...inCopyClones]
+        };
+
+        activeSwitch = sw;
+
+        function renderFrame(t) {
+          const u = curU;
+          const f = smoothstep((t - F0) / (F1 - F0));
+          sw.inSlide.style.opacity = String(Math.max(f, 0.001));
+
+          if (f >= 0.5 && !sw.uiSwitched) {
+            sw.uiSwitched = true;
+            applyUI(sw.inIdx);
+          }
+
+          if (f < 1) {
+            const powT = Math.pow(t, P);
+            const baseOut = d * (-K * powT);
+            const outArtSpeed = t > 0 ? K * P * Math.pow(t, P - 1) : 0;
+            spreadStage(sw.outMvLayers, baseOut + carry * inArt, outArtSpeed, u);
+            spreadCopy(sw.outCopyLayers, baseOut * oldCopy + carry, outArtSpeed * oldCopy, u);
+          } else if (!sw.outHidden) {
+            sw.outHidden = true;
+            sw.outSlide.style.visibility = "hidden";
+            sw.outSlide.classList.remove("is-animating");
+          }
+
+          const rawIx = A * Math.exp(-(t - T0) / TAU);
+          const capped = rawIx >= CAP;
+          const magIx = capped ? CAP : rawIx;
+          const ix = d * magIx;
+          const inCopySpeed = capped ? 0 : magIx / TAU;
+          sw.curCopyX = ix;
+
+          spreadCopy(sw.inCopyLayers, ix, inCopySpeed, u);
+          spreadStage(sw.inMvLayers, inArt * ix, inArt * inCopySpeed, u);
+        }
+
+        function tick(now) {
+          if (activeSwitch !== sw) return;
+          const t = (now - sw.startTime) / 1000;
+          if (t >= END) {
+            endSwitch(true);
+            return;
+          }
+          renderFrame(t);
+          sw.rafId = requestAnimationFrame(tick);
+        }
+
+        renderFrame(0);
+        sw.rafId = requestAnimationFrame(tick);
+      }
+
+      /* Autoplay */
+      function stopAutoplay() {
+        if (autoplayTimer) {
+          clearTimeout(autoplayTimer);
+          autoplayTimer = 0;
+        }
+      }
+
+      function scheduleAutoplay() {
+        stopAutoplay();
+        if (reducedMotionQuery.matches || document.hidden || chooserOpen || flyActive) return;
+        autoplayTimer = setTimeout(() => {
+          autoplayTimer = 0;
+          if (reducedMotionQuery.matches || document.hidden || chooserOpen || flyActive) return;
+          go(current + 1, 1);
+          scheduleAutoplay();
+        }, AUTOPLAY_MS);
+      }
+
+      function restartAutoplay() {
+        scheduleAutoplay();
+      }
+
+      /* Phase 3: Marketplace Chooser & Flight */
+      function renderChooserContent(slideIdx) {
+        const product = getProductForSlide(slideIdx);
+        const productName = product ? product.name : SLIDES[slideIdx].headline.join(" ");
+
+        chooserSubtitle.innerHTML = "";
+        chooserSubtitle.appendChild(document.createTextNode("Available on official stores for "));
+        const strong = document.createElement("strong");
+        strong.textContent = productName;
+        chooserSubtitle.appendChild(strong);
+
+        chooserList.innerHTML = "";
+        const links = (product && product.links) || {};
+        for (const mp of MARKETPLACES) {
+          const url = typeof links[mp.key] === "string" ? links[mp.key].trim() : "";
+          if (!url) continue;
+
+          const a = document.createElement("a");
+          a.className = "mp-btn";
+          a.href = url;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.innerHTML = `
+            <span class="mp-mark">${mp.icon}</span>
+            <span class="mp-label">${mp.label}</span>
+            <svg class="mp-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17L17 7"/><path d="M9 7h8v8"/>
+            </svg>
+          `;
+          a.addEventListener("click", () => {
+            if (dataLayer && typeof dataLayer.trackMarketplaceClick === "function" && product) {
+              dataLayer.trackMarketplaceClick(product.id, mp.key);
+            }
+            closeChooser();
+          });
+          chooserList.appendChild(a);
+        }
+      }
+
+      function openChooser(slideIdx, triggerEl) {
+        activeChooserSlide = slideIdx;
+        renderChooserContent(slideIdx);
+        refreshProducts();
+
+        chooserOpen = true;
+        lastFocusTrigger = triggerEl || document.activeElement;
+        stopAutoplay();
+        clearQueuedStep();
+
+        chooserEl.inert = false;
+        chooserEl.setAttribute("aria-hidden", "false");
+        chooserEl.classList.add("is-open");
+
+        const firstFocusable = chooserList.querySelector(".mp-btn") || chooserCloseBtn;
+        if (firstFocusable && typeof firstFocusable.focus === "function") {
+          firstFocusable.focus({ preventScroll: true });
+        }
+      }
+
+      function closeChooser() {
+        if (!chooserOpen) return;
+        chooserOpen = false;
+        activeChooserSlide = null;
+        chooserEl.classList.remove("is-open");
+        chooserEl.setAttribute("aria-hidden", "true");
+        chooserEl.inert = true;
+
+        const trigger = lastFocusTrigger;
+        lastFocusTrigger = null;
+        if (trigger && typeof trigger.focus === "function") {
+          trigger.focus({ preventScroll: true });
+        }
+        scheduleAutoplay();
+      }
+
+      function squishPill() {
+        if (typeof navCtaEl.animate !== "function") return;
+        navCtaEl.animate(
+          [
+            { transform: "scale(1, 1)", offset: 0 },
+            { transform: "scale(1.14, 0.84)", offset: 0.28 },
+            { transform: "scale(0.95, 1.08)", offset: 0.58 },
+            { transform: "scale(1.02, 0.98)", offset: 0.8 },
+            { transform: "scale(1, 1)", offset: 1 }
+          ],
+          { duration: 560, easing: "ease-out" }
+        );
+      }
+
+      function flyToPill(slideIdx, triggerEl) {
+        const prodImg = slideEls[slideIdx].querySelector(".product-img");
+        if (!prodImg) {
+          openChooser(slideIdx, triggerEl);
+          return;
+        }
+
+        const prodRect = prodImg.getBoundingClientRect();
+        const pillRect = navCtaEl.getBoundingClientRect();
+        if (!prodRect.width || !prodRect.height || !pillRect.height) {
+          openChooser(slideIdx, triggerEl);
+          return;
+        }
+
+        flyActive = true;
+        stopAutoplay();
+
+        const flyEl = document.createElement("div");
+        flyEl.className = "fly-product";
+        flyEl.style.width = `${prodRect.width}px`;
+        flyEl.style.height = `${prodRect.height}px`;
+
+        const flyImg = document.createElement("img");
+        flyImg.src = prodImg.currentSrc || prodImg.src;
+        flyImg.alt = "";
+        flyEl.appendChild(flyImg);
+        document.body.appendChild(flyEl);
+
+        const sx = prodRect.left + prodRect.width / 2;
+        const sy = prodRect.top + prodRect.height / 2;
+        const ex = pillRect.left + pillRect.width / 2;
+        const ey = pillRect.top + 0.55 * pillRect.height;
+        const cx = sx + 0.8 * (ex - sx);
+        const cy = Math.max(6, ey - 80);
+        const end = (0.95 * pillRect.height) / prodRect.height;
+        const rotDir = ex >= sx ? 1 : -1;
+        const hw = prodRect.width / 2;
+        const hh = prodRect.height / 2;
+        const DURATION = 1050;
+        const startTime = performance.now();
+
+        function stepFlight(now) {
+          const p = Math.min(1, (now - startTime) / DURATION);
+          const t = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+          const inv = 1 - t;
+
+          const bx = inv * inv * sx + 2 * inv * t * cx + t * t * ex;
+          const by = inv * inv * sy + 2 * inv * t * cy + t * t * ey;
+          const lift = p < 0.14 ? 1 + 0.06 * Math.sin((p / 0.14) * (Math.PI / 2)) : 1.06;
+          const scale = lift * (1 + (end - 1) * Math.pow(t, 0.6));
+          const rot = rotDir * 14 * Math.sin(Math.PI * t);
+          const opacity = p > 0.9 ? Math.max(0, (1 - p) / 0.1) : 1;
+
+          flyEl.style.transform = `translate3d(${bx - hw}px,${by - hh}px,0) rotate(${rot}deg) scale(${scale})`;
+          flyEl.style.opacity = String(opacity);
+
+          if (p >= 1) {
+            flyEl.remove();
+            flyActive = false;
+            squishPill();
+            openChooser(slideIdx, triggerEl);
+            return false;
+          }
+          return true;
+        }
+
+        function tickFlight(now) {
+          if (stepFlight(now)) {
+            requestAnimationFrame(tickFlight);
+          }
+        }
+
+        stepFlight(startTime);
+        requestAnimationFrame(tickFlight);
+      }
+
+      chooserCloseBtn.addEventListener("click", closeChooser);
+      chooserEl.addEventListener("click", (e) => {
+        if (e.target === chooserEl) {
+          closeChooser();
+        }
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          stopAutoplay();
+        } else {
+          scheduleAutoplay();
+        }
+      });
+
+      if (reducedMotionQuery.addEventListener) {
+        reducedMotionQuery.addEventListener("change", () => {
+          if (reducedMotionQuery.matches) {
+            stopAutoplay();
+            if (activeSwitch) endSwitch(true);
+          } else {
+            scheduleAutoplay();
+          }
+        });
+      }
+
+      /* Step-locked input queue (wheel / touch / keys) */
+      function clearQueuedStep() {
+        queuedStep = null;
+        if (queueTimer) {
+          clearTimeout(queueTimer);
+          queueTimer = 0;
+        }
+      }
+
+      function flushQueuedStep() {
+        queueTimer = 0;
+        if (!queuedStep) return;
+        const q = queuedStep;
+        queuedStep = null;
+        const now = performance.now();
+        if (now - q.time >= QUEUE_MAX_AGE_MS) return;
+        const target = current + q.dir;
+        if (target < 0 || target >= SLIDES.length) return;
+        lastStepTime = now;
+        restartAutoplay();
+        go(target, q.dir);
+      }
+
+      function requestStep(dir) {
+        const now = performance.now();
+        const elapsed = now - lastStepTime;
+        if (elapsed >= STEP_LOCK_MS) {
+          clearQueuedStep();
+          const target = current + dir;
+          if (target < 0 || target >= SLIDES.length) {
+            restartAutoplay();
+            return;
+          }
+          lastStepTime = now;
+          restartAutoplay();
+          go(target, dir);
+        } else {
+          queuedStep = { dir, time: now };
+          if (!queueTimer) {
+            queueTimer = setTimeout(flushQueuedStep, Math.max(0, STEP_LOCK_MS - elapsed));
+          }
+        }
+      }
+
+      /* Arrows & click-based autoplay reset */
+      prevBtn.addEventListener("click", () => {
+        clearQueuedStep();
+        restartAutoplay();
+        go(current - 1, -1);
+      });
+
+      nextBtn.addEventListener("click", () => {
+        clearQueuedStep();
+        restartAutoplay();
+        go(current + 1, 1);
+      });
+
+      hero.addEventListener("click", () => {
+        restartAutoplay();
+      });
+
+      /* Wheel */
+      let wDeltas = [];
+      let wDir = 0;
+      let wLastTime = 0;
+      let wArmed = true;
+
+      window.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        if (chooserOpen || flyActive) return;
+        let raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (e.deltaMode === 1) raw *= 40;
+        else if (e.deltaMode === 2) raw *= window.innerHeight;
+        const a = Math.abs(raw);
+        if (a < 1) return;
+
+        const now = performance.now();
+        const dir = raw > 0 ? 1 : -1;
+        const inLock = (now - lastStepTime) < STEP_LOCK_MS;
+        const gapLimit = inLock ? 400 : 180;
+
+        if ((now - wLastTime) > gapLimit || dir !== wDir) {
+          wDeltas = [];
+          wArmed = true;
+          wDir = dir;
+        }
+        wLastTime = now;
+
+        const prev = wDeltas.length ? wDeltas[wDeltas.length - 1] : 0;
+        const last4 = wDeltas.slice(-4);
+        const avg4 = last4.length ? last4.reduce((s, v) => s + v, 0) / last4.length : 0;
+
+        if (wDeltas.length > 0 && a < prev * 0.97) {
+          wArmed = true;
+        }
+
+        if (wArmed && (wDeltas.length === 0 || (a > avg4 * 1.35 + 2 && a > prev * 1.1))) {
+          requestStep(dir);
+          wArmed = false;
+        } else if (wDeltas.length >= 2 && a >= avg4 * 0.98 && a >= 8 && !inLock) {
+          requestStep(dir);
+          wArmed = false;
+        }
+
+        wDeltas.push(a);
+        if (wDeltas.length > 8) wDeltas.shift();
+      }, { passive: false });
+
+      /* Touch */
+      let tStartX = 0;
+      let tStartY = 0;
+      let tTracking = false;
+
+      window.addEventListener("touchstart", (e) => {
+        if (chooserOpen || flyActive) {
+          tTracking = false;
+          return;
+        }
+        if (e.touches.length === 1) {
+          tStartX = e.touches[0].clientX;
+          tStartY = e.touches[0].clientY;
+          tTracking = true;
+        } else {
+          tTracking = false;
+        }
+      }, { passive: true });
+
+      window.addEventListener("touchmove", (e) => {
+        if (chooserOpen) return;
+        e.preventDefault();
+      }, { passive: false });
+
+      window.addEventListener("touchend", (e) => {
+        if (chooserOpen || flyActive || !tTracking || !e.changedTouches.length) return;
+        tTracking = false;
+        const touch = e.changedTouches[0];
+        const dx = touch.clientX - tStartX;
+        const dy = touch.clientY - tStartY;
+        const adx = Math.abs(dx);
+        const ady = Math.abs(dy);
+        if (Math.max(adx, ady) <= 40) return;
+        const dir = ady >= adx ? (dy < 0 ? 1 : -1) : (dx < 0 ? 1 : -1);
+        restartAutoplay();
+        requestStep(dir);
+      }, { passive: true });
+
+      /* Keyboard */
+      window.addEventListener("keydown", (e) => {
+        if (chooserOpen) {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            closeChooser();
+            return;
+          }
+          if (e.key === "Tab") {
+            const focusables = [chooserCloseBtn, ...chooserList.querySelectorAll(".mp-btn")];
+            if (focusables.length) {
+              const first = focusables[0];
+              const last = focusables[focusables.length - 1];
+              const active = document.activeElement;
+              if (e.shiftKey) {
+                if (active === first || !chooserPanel.contains(active)) {
+                  e.preventDefault();
+                  last.focus();
+                }
+              } else if (active === last || !chooserPanel.contains(active)) {
+                e.preventDefault();
+                first.focus();
+              }
+            }
+          }
+          return;
+        }
+        if (flyActive) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        let dir = 0;
+        if (e.key === "ArrowDown" || e.key === "ArrowRight" || e.key === "PageDown") {
+          dir = 1;
+        } else if (e.key === "ArrowUp" || e.key === "ArrowLeft" || e.key === "PageUp") {
+          dir = -1;
+        } else if ((e.code === "Space" || e.key === " ") && (e.target === document.body || e.target === document.documentElement)) {
+          dir = 1;
+        }
+        if (!dir) return;
+        e.preventDefault();
+        restartAutoplay();
+        requestStep(dir);
+      });
+
+      fit();
+      setStaticSlide(0, !reducedMotionQuery.matches);
+      scheduleAutoplay();
+
+      requestAnimationFrame(() => {
+        hero.classList.remove("is-init");
+      });
+
+      window.addEventListener("resize", fit);
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(fit);
+      }
+    })();
+  </script>
+  <script type="module">
+    import { getProducts, trackMarketplaceClick } from "./data.js";
+    if (typeof window.__attachDataLayer === "function") {
+      window.__attachDataLayer({ getProducts, trackMarketplaceClick });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>[BRAND] — Owner Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg: #0e0f0d;
+      --surface: #1a120c;
+      --surface-2: rgba(255, 245, 232, 0.04);
+      --border: rgba(207, 158, 97, 0.24);
+      --border-strong: rgba(207, 158, 97, 0.5);
+      --ink: #f3e6d8;
+      --muted: #cdbba6;
+      --accent: #cf9e61;
+      --accent-ink: #15100a;
+      --ok: #7bc47f;
+      --warn: #e5b869;
+      --err: #e57373;
+    }
+
+    html, body {
+      min-height: 100%;
+      background: radial-gradient(ellipse 90% 55% at 50% 0%, #24160d 0%, var(--bg) 68%);
+      color: var(--ink);
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    a, button, input {
+      font: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 20px 20px 16px;
+      border-bottom: 1px solid rgba(207, 158, 97, 0.16);
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .logo {
+      font-family: 'Newsreader', Georgia, serif;
+      font-weight: 600;
+      font-size: 28px;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      min-height: 28px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-family: 'Archivo', sans-serif;
+      font-weight: 760;
+      font-stretch: 115%;
+      font-size: 11px;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 20px;
+      border-radius: 999px;
+      font-weight: 550;
+      font-size: 14px;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1.5px solid transparent;
+      transition: transform 0.25s cubic-bezier(.2, .7, .2, 1), background-color 0.25s ease, border-color 0.25s ease, opacity 0.25s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn.fill {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .btn.line {
+      background: transparent;
+      border-color: var(--border-strong);
+      color: var(--ink);
+    }
+
+    .btn.line:hover:not(:disabled) {
+      background: rgba(207, 158, 97, 0.12);
+      border-color: var(--accent);
+    }
+
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    .config-banner {
+      margin-bottom: 24px;
+      padding: 16px 20px;
+      border-radius: 16px;
+      border: 1px solid rgba(229, 184, 105, 0.45);
+      background: rgba(229, 184, 105, 0.1);
+      color: #f6dcb0;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .config-banner code {
+      background: rgba(0, 0, 0, 0.35);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+
+    /* Login Card */
+    .login-shell {
+      max-width: 440px;
+      margin: 48px auto 0;
+      padding: 32px 28px;
+      border-radius: 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+    }
+
+    .page-title {
+      font-family: 'Archivo', sans-serif;
+      font-weight: 900;
+      font-stretch: 112%;
+      font-size: clamp(26px, 4vw, 38px);
+      line-height: 1.02;
+      letter-spacing: -0.005em;
+      text-transform: uppercase;
+      color: var(--ink);
+    }
+
+    .page-sub {
+      margin-top: 8px;
+      font-size: 14.5px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+
+    .field {
+      margin-top: 18px;
+    }
+
+    .field label {
+      display: block;
+      margin-bottom: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .input {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: rgba(14, 15, 13, 0.8);
+      color: var(--ink);
+      font-size: 14.5px;
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .input:focus {
+      border-color: var(--accent);
+      background: rgba(14, 15, 13, 0.95);
+    }
+
+    .input::placeholder {
+      color: rgba(205, 187, 166, 0.45);
+    }
+
+    .login-submit {
+      width: 100%;
+      margin-top: 22px;
+    }
+
+    .msg {
+      margin-top: 12px;
+      font-size: 13.5px;
+      line-height: 1.45;
+      min-height: 1.2em;
+    }
+
+    .msg.error { color: var(--err); }
+    .msg.warn { color: var(--warn); }
+    .msg.ok { color: var(--ok); }
+    .msg.muted { color: var(--muted); }
+
+    /* Dashboard */
+    .dash-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+
+    .card {
+      display: grid;
+      grid-template-columns: 180px 1fr;
+      gap: 24px;
+      padding: 24px;
+      border-radius: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+    }
+
+    .thumb-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      border-radius: 16px;
+      background: radial-gradient(ellipse at center, rgba(207, 158, 97, 0.14) 0%, rgba(14, 15, 13, 0.85) 75%);
+      border: 1px solid rgba(207, 158, 97, 0.16);
+      min-height: 160px;
+    }
+
+    .thumb-img {
+      width: 100%;
+      height: 128px;
+      object-fit: contain;
+      object-position: center;
+      display: block;
+    }
+
+    .slide-tag {
+      margin-top: 10px;
+      font-size: 11.5px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-family: 'Archivo', sans-serif;
+      font-weight: 760;
+      font-stretch: 115%;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-family: 'Archivo', sans-serif;
+      font-weight: 900;
+      font-stretch: 112%;
+      font-size: 24px;
+      text-transform: uppercase;
+      letter-spacing: -0.005em;
+    }
+
+    .stats-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .stat-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 28px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid rgba(207, 158, 97, 0.18);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .stat-chip strong {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .link-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .link-row-label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .link-row-controls {
+      display: flex;
+      align-items: stretch;
+      gap: 10px;
+    }
+
+    .link-row-controls .input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .test-btn {
+      flex: 0 0 auto;
+      min-height: 46px;
+      padding: 0 16px;
+      white-space: nowrap;
+    }
+
+    .row-hint {
+      margin-top: 5px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      min-height: 1em;
+    }
+
+    .row-hint.warn { color: var(--warn); }
+    .row-hint.error { color: var(--err); }
+
+    .card-footer {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(207, 158, 97, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .save-status {
+      font-size: 13.5px;
+      min-height: 1.2em;
+    }
+
+    .save-status.ok { color: var(--ok); }
+    .save-status.error { color: var(--err); }
+    .save-status.muted { color: var(--muted); }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    @media (max-width: 720px) {
+      .card {
+        grid-template-columns: 1fr;
+        padding: 18px;
+        gap: 16px;
+      }
+
+      .link-row-controls {
+        flex-direction: column;
+      }
+
+      .test-btn,
+      .card-footer .btn {
+        width: 100%;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn, .input {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <a href="../" class="logo" id="admin-logo">[BRAND]</a>
+      <span class="badge">Owner Center</span>
+    </div>
+    <div class="top-actions">
+      <a href="../" class="btn line">View site</a>
+      <button type="button" class="btn line" id="logout-btn" hidden>Log out</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="config-banner" id="config-banner" hidden>
+      Supabase is not configured yet. Paste your Project URL and anon key into
+      <code>supabase-config.js</code> and run <code>supabase/schema.sql</code> in the
+      Supabase SQL Editor before signing in (see <code>README.md</code>).
+    </div>
+
+    <section class="login-shell" id="login-view" hidden>
+      <h1 class="page-title">Owner Sign In</h1>
+      <p class="page-sub">Sign in with your owner email and password to manage marketplace links.</p>
+
+      <form id="login-form" novalidate>
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input class="input" id="login-email" name="email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <p class="msg error" id="login-error" role="alert" aria-live="assertive"></p>
+        <button type="submit" class="btn fill login-submit" id="login-submit">Sign In</button>
+      </form>
+    </section>
+
+    <section id="dashboard-view" hidden>
+      <div class="dash-head">
+        <div>
+          <h1 class="page-title">Marketplace Links</h1>
+          <p class="page-sub">Leave a marketplace input empty to hide it from the public chooser. Only <code>https://</code> URLs are accepted.</p>
+        </div>
+      </div>
+
+      <div class="cards" id="product-cards"></div>
+    </section>
+  </main>
+
+  <script src="../products.js"></script>
+  <script type="module">
+    import { isSupabaseConfigured } from "../supabase-config.js";
+    import { getSupabase, getProducts, saveProductLinks, getClickCounts, validateLink } from "../data.js";
+
+    const BRAND = "[BRAND]";
+    document.getElementById("admin-logo").textContent = BRAND;
+    document.title = `${BRAND} — Owner Center`;
+
+    const MARKETPLACES = [
+      { key: "shopee", label: "Shopee link", statLabel: "Shopee" },
+      { key: "tiktok", label: "TikTok Shop link", statLabel: "TikTok" },
+      { key: "lazada", label: "Lazada link", statLabel: "Lazada" }
+    ];
+
+    const configBanner = document.getElementById("config-banner");
+    const loginView = document.getElementById("login-view");
+    const dashboardView = document.getElementById("dashboard-view");
+    const logoutBtn = document.getElementById("logout-btn");
+    const loginForm = document.getElementById("login-form");
+    const loginEmail = document.getElementById("login-email");
+    const loginPassword = document.getElementById("login-password");
+    const loginError = document.getElementById("login-error");
+    const loginSubmit = document.getElementById("login-submit");
+    const productCards = document.getElementById("product-cards");
+
+    function fallbackThumbSvg(slideNum) {
+      const paths = {
+        1: `<ellipse cx="90" cy="64" rx="68" ry="34" fill="#694d36"/>`,
+        2: `<rect x="18" y="42" width="120" height="44" rx="14" fill="#654a34"/><rect x="134" y="54" width="28" height="20" rx="8" fill="#654a34"/>`,
+        3: `<circle cx="90" cy="64" r="46" fill="#684d37"/>`
+      };
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 128">${paths[slideNum] || paths[1]}</svg>`;
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+
+    function friendlyAuthError(err) {
+      const msg = (err && err.message ? err.message : "").toLowerCase();
+      if (msg.includes("invalid login credentials") || msg.includes("invalid_credentials")) {
+        return "Incorrect email or password.";
+      }
+      if (msg.includes("rate limit") || msg.includes("too many")) {
+        return "Too many attempts. Please wait a moment and try again.";
+      }
+      if (msg.includes("fetch") || msg.includes("network")) {
+        return "Network error while contacting Supabase Auth.";
+      }
+      return "Unable to sign in. Check your credentials and Supabase configuration.";
+    }
+
+    function friendlySaveError(err) {
+      const code = err && err.code ? String(err.code) : "";
+      const msg = (err && err.message ? err.message : "").toLowerCase();
+      if (code === "42501" || msg.includes("row-level security") || msg.includes("permission denied")) {
+        return "Permission denied. Confirm your user UUID matches <OWNER_UID> in supabase/schema.sql.";
+      }
+      return (err && err.message) || "Failed to save links.";
+    }
+
+    function renderDashboard(products, countsMap) {
+      productCards.innerHTML = "";
+
+      products.forEach((product) => {
+        const card = document.createElement("article");
+        card.className = "card";
+
+        const thumbBox = document.createElement("div");
+        thumbBox.className = "thumb-box";
+        const img = document.createElement("img");
+        img.className = "thumb-img";
+        img.alt = product.name;
+        img.src = `/assets/products/slide${product.slide}.png`;
+        img.addEventListener("error", () => {
+          img.src = fallbackThumbSvg(product.slide);
+        }, { once: true });
+        const slideTag = document.createElement("span");
+        slideTag.className = "slide-tag";
+        slideTag.textContent = `Slide ${product.slide}`;
+        thumbBox.appendChild(img);
+        thumbBox.appendChild(slideTag);
+
+        const body = document.createElement("div");
+        const head = document.createElement("div");
+        head.className = "card-head";
+        const title = document.createElement("h2");
+        title.className = "card-title";
+        title.textContent = product.name;
+
+        const statsRow = document.createElement("div");
+        statsRow.className = "stats-row";
+        const stats = countsMap.get(product.id) || { shopee: 0, tiktok: 0, lazada: 0 };
+        for (const mp of MARKETPLACES) {
+          const chip = document.createElement("span");
+          chip.className = "stat-chip";
+          chip.innerHTML = `${mp.statLabel}: <strong>${Number(stats[mp.key]) || 0}</strong>`;
+          statsRow.appendChild(chip);
+        }
+
+        head.appendChild(title);
+        head.appendChild(statsRow);
+
+        const rows = document.createElement("div");
+        rows.className = "link-rows";
+
+        const inputs = {};
+        const validators = {};
+
+        for (const mp of MARKETPLACES) {
+          const row = document.createElement("div");
+          const inputId = `input-${product.id}-${mp.key}`;
+          const hintId = `hint-${product.id}-${mp.key}`;
+
+          const label = document.createElement("label");
+          label.className = "link-row-label";
+          label.setAttribute("for", inputId);
+          label.textContent = mp.label;
+
+          const controls = document.createElement("div");
+          controls.className = "link-row-controls";
+
+          const input = document.createElement("input");
+          input.className = "input";
+          input.id = inputId;
+          input.type = "url";
+          input.placeholder = "https://... (leave empty to hide)";
+          input.value = (product.links && product.links[mp.key]) || "";
+          input.setAttribute("aria-describedby", hintId);
+
+          const testBtn = document.createElement("button");
+          testBtn.type = "button";
+          testBtn.className = "btn line test-btn";
+          testBtn.textContent = "Test link";
+
+          const hint = document.createElement("p");
+          hint.className = "row-hint";
+          hint.id = hintId;
+          hint.setAttribute("aria-live", "polite");
+
+          const updateHint = () => {
+            const res = validateLink(input.value);
+            if (!res.ok) {
+              hint.className = "row-hint error";
+              hint.textContent = res.error;
+            } else if (res.warning) {
+              hint.className = "row-hint warn";
+              hint.textContent = res.warning;
+            } else {
+              hint.className = "row-hint";
+              hint.textContent = "";
+            }
+            return res;
+          };
+
+          input.addEventListener("input", updateHint);
+          updateHint();
+
+          testBtn.addEventListener("click", () => {
+            const res = updateHint();
+            if (!res.ok) return;
+            if (!res.url) {
+              hint.className = "row-hint warn";
+              hint.textContent = "Enter an https:// link first to test it.";
+              return;
+            }
+            window.open(res.url, "_blank", "noopener,noreferrer");
+          });
+
+          controls.appendChild(input);
+          controls.appendChild(testBtn);
+          row.appendChild(label);
+          row.appendChild(controls);
+          row.appendChild(hint);
+          rows.appendChild(row);
+
+          inputs[mp.key] = input;
+          validators[mp.key] = updateHint;
+        }
+
+        const footer = document.createElement("div");
+        footer.className = "card-footer";
+
+        const saveStatus = document.createElement("p");
+        saveStatus.className = "save-status";
+        saveStatus.setAttribute("aria-live", "polite");
+
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "btn fill";
+        saveBtn.textContent = "Save";
+
+        saveBtn.addEventListener("click", async () => {
+          let hasHardError = false;
+          const nextLinks = {};
+          for (const mp of MARKETPLACES) {
+            const res = validators[mp.key]();
+            if (!res.ok) {
+              hasHardError = true;
+            } else {
+              inputs[mp.key].value = res.url;
+              nextLinks[mp.key] = res.url;
+            }
+          }
+
+          if (hasHardError) {
+            saveStatus.className = "save-status error";
+            saveStatus.textContent = "Fix invalid link(s) before saving.";
+            return;
+          }
+
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Saving...";
+          saveStatus.className = "save-status muted";
+          saveStatus.textContent = "Saving changes to Supabase...";
+
+          try {
+            const saved = await saveProductLinks({ ...product, links: nextLinks });
+            product.links = { ...saved.links };
+            saveStatus.className = "save-status ok";
+            saveStatus.textContent = "Saved.";
+          } catch (err) {
+            saveStatus.className = "save-status error";
+            saveStatus.textContent = friendlySaveError(err);
+          } finally {
+            saveBtn.disabled = false;
+            saveBtn.textContent = "Save";
+          }
+        });
+
+        footer.appendChild(saveStatus);
+        footer.appendChild(saveBtn);
+
+        body.appendChild(head);
+        body.appendChild(rows);
+        body.appendChild(footer);
+
+        card.appendChild(thumbBox);
+        card.appendChild(body);
+        productCards.appendChild(card);
+      });
+    }
+
+    async function loadDashboardData() {
+      const [products, countsMap] = await Promise.all([
+        getProducts({ forceRefresh: true }),
+        getClickCounts()
+      ]);
+      renderDashboard(products, countsMap);
+    }
+
+    async function applySession(session) {
+      if (session && session.user) {
+        loginView.hidden = true;
+        dashboardView.hidden = false;
+        logoutBtn.hidden = false;
+        loginPassword.value = "";
+        await loadDashboardData();
+      } else {
+        dashboardView.hidden = true;
+        logoutBtn.hidden = true;
+        loginView.hidden = false;
+      }
+    }
+
+    async function boot() {
+      if (!isSupabaseConfigured()) {
+        configBanner.hidden = false;
+        loginView.hidden = false;
+        loginSubmit.disabled = true;
+        return;
+      }
+
+      const supabase = await getSupabase();
+      const { data: sessionData } = await supabase.auth.getSession();
+      await applySession(sessionData ? sessionData.session : null);
+
+      supabase.auth.onAuthStateChange((_event, session) => {
+        applySession(session);
+      });
+
+      loginForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        loginError.textContent = "";
+        const email = loginEmail.value.trim();
+        const password = loginPassword.value;
+        if (!email || !password) {
+          loginError.textContent = "Enter both email and password.";
+          return;
+        }
+        loginSubmit.disabled = true;
+        loginSubmit.textContent = "Signing in...";
+        try {
+          const { error } = await supabase.auth.signInWithPassword({ email, password });
+          loginPassword.value = "";
+          if (error) {
+            loginError.textContent = friendlyAuthError(error);
+          }
+        } catch (err) {
+          loginPassword.value = "";
+          loginError.textContent = friendlyAuthError(err);
+        } finally {
+          loginSubmit.disabled = false;
+          loginSubmit.textContent = "Sign In";
+        }
+      });
+
+      logoutBtn.addEventListener("click", async () => {
+        await supabase.auth.signOut();
+      });
+    }
+
+    boot();
+  </script>
+</body>
+</html>

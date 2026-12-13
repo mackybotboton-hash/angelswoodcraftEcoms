@@ -1,11 +1,14 @@
 import { isSupabaseConfigured } from "../supabase-config.js";
+import { renderRichText, sanitizeHref } from "../richtext.js";
 import {
   HERO_THEMES,
+  BUILTIN_PAGE_SLUGS,
   slugify,
   deriveHeroCopy,
   validateLink,
   validateNavUrl,
   validateOptionalUrl,
+  validateCustomPageSlug,
   getSupabase,
   getProducts,
   saveProduct,
@@ -19,8 +22,13 @@ import {
   getNav,
   saveNavItems,
   deleteNavItem,
-  getPage,
+  getPages,
   savePage,
+  deletePage,
+  syncCustomPageNav,
+  getPosts,
+  savePost,
+  deletePost,
   getClickCounts,
   uploadSiteImage,
   deleteSiteImageByUrl
@@ -51,7 +59,8 @@ const panels = {
   categories: document.getElementById("panel-categories"),
   nav: document.getElementById("panel-nav"),
   settings: document.getElementById("panel-settings"),
-  pages: document.getElementById("panel-pages")
+  pages: document.getElementById("panel-pages"),
+  journal: document.getElementById("panel-journal")
 };
 
 const state = {
@@ -61,9 +70,12 @@ const state = {
   categories: [],
   navItems: [],
   settings: null,
-  pages: {},
+  pages: [],
+  posts: [],
   countsMap: new Map(),
   selectedProductId: null,
+  selectedPageSlug: "story",
+  selectedPostId: null,
   searchQuery: ""
 };
 
@@ -164,6 +176,7 @@ function renderActiveTab() {
   else if (state.activeTab === "nav") renderNavTab();
   else if (state.activeTab === "settings") renderSettingsTab();
   else if (state.activeTab === "pages") renderPagesTab();
+  else if (state.activeTab === "journal") renderJournalTab();
 }
 
 /* ==================== TAB 1: PRODUCTS ==================== */
@@ -1240,81 +1253,800 @@ function renderSettingsTab() {
   panel.appendChild(footer);
 }
 
+/* ==================== SHARED RICH TEXT EDITOR ==================== */
+function createRichTextEditor({ idPrefix, labelText, initialValue, getUploadFolder, onChange }) {
+  const wrap = el("div", { class: "field" });
+  const textareaId = `${idPrefix}-body`;
+  wrap.appendChild(el("label", { for: textareaId }, labelText));
+
+  const rtWrap = el("div", { class: "rt-wrap" });
+  const toolbar = el("div", { class: "rt-toolbar", role: "toolbar", "aria-label": "Formatting tools" });
+  const inlineBar = el("div", { class: "rt-inline-bar", hidden: true });
+  const uploadMsg = el("p", { class: "msg muted", "aria-live": "polite" });
+
+  const textarea = el("textarea", { class: "textarea", id: textareaId, style: "min-height: 200px;" });
+  textarea.value = initialValue || "";
+
+  const previewBox = el("div", { class: "rt-preview", hidden: true });
+  let previewMode = false;
+
+  function insertAtCursor(before, after = "", placeholder = "") {
+    const start = textarea.selectionStart ?? textarea.value.length;
+    const end = textarea.selectionEnd ?? textarea.value.length;
+    const selected = textarea.value.slice(start, end) || placeholder;
+    const nextText = textarea.value.slice(0, start) + before + selected + after + textarea.value.slice(end);
+    textarea.value = nextText;
+    const cursorPos = start + before.length + selected.length + after.length;
+    textarea.focus();
+    if (typeof textarea.setSelectionRange === "function") {
+      textarea.setSelectionRange(cursorPos, cursorPos);
+    }
+    onChange(textarea.value);
+  }
+
+  function insertLinePrefix(prefix) {
+    const start = textarea.selectionStart ?? 0;
+    const lineStart = textarea.value.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+    textarea.value = textarea.value.slice(0, lineStart) + prefix + textarea.value.slice(lineStart);
+    textarea.focus();
+    onChange(textarea.value);
+  }
+
+  const hBtn = el("button", { type: "button", class: "btn line sm-btn" }, "Heading");
+  const bBtn = el("button", { type: "button", class: "btn line sm-btn" }, "Bold");
+  const iBtn = el("button", { type: "button", class: "btn line sm-btn" }, "Italic");
+  const ulBtn = el("button", { type: "button", class: "btn line sm-btn" }, "Bullet list");
+  const linkBtn = el("button", { type: "button", class: "btn line sm-btn" }, "Link");
+  const imgBtn = el("button", { type: "button", class: "btn line sm-btn" }, "Insert image");
+  const prevBtn = el("button", { type: "button", class: "btn line sm-btn", "aria-pressed": "false" }, "Preview");
+
+  hBtn.addEventListener("click", () => insertLinePrefix("## "));
+  bBtn.addEventListener("click", () => insertAtCursor("**", "**", "bold text"));
+  iBtn.addEventListener("click", () => insertAtCursor("*", "*", "italic text"));
+  ulBtn.addEventListener("click", () => insertLinePrefix("- "));
+
+  linkBtn.addEventListener("click", () => {
+    inlineBar.textContent = "";
+    inlineBar.hidden = false;
+    const grid = el("div", { class: "grid-2" });
+    const lTxt = el("input", { class: "input", type: "text", placeholder: "Link text" });
+    const lUrl = el("input", { class: "input", type: "url", placeholder: "https://..., mailto:, tel:, or /path" });
+    const err = el("p", { class: "msg error" });
+    const add = el("button", { type: "button", class: "btn fill sm-btn", style: "margin-top:8px;" }, "Insert link");
+    const cancel = el("button", { type: "button", class: "btn line sm-btn", style: "margin-top:8px;margin-left:8px;" }, "Cancel");
+
+    add.addEventListener("click", () => {
+      err.textContent = "";
+      const txt = lTxt.value.trim() || "link";
+      const safe = sanitizeHref(lUrl.value);
+      if (!safe.ok) {
+        err.textContent = "Enter a valid https://, mailto:, tel:, or /path URL.";
+        return;
+      }
+      insertAtCursor(`[${txt}](${safe.href})`, "");
+      inlineBar.hidden = true;
+    });
+    cancel.addEventListener("click", () => { inlineBar.hidden = true; });
+
+    grid.appendChild(lTxt);
+    grid.appendChild(lUrl);
+    inlineBar.appendChild(grid);
+    inlineBar.appendChild(add);
+    inlineBar.appendChild(cancel);
+    inlineBar.appendChild(err);
+    lTxt.focus();
+  });
+
+  imgBtn.addEventListener("click", () => {
+    inlineBar.textContent = "";
+    inlineBar.hidden = false;
+    const altInp = el("input", { class: "input", type: "text", placeholder: "Required image alt description" });
+    const fileInp = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
+    const chooseBtn = el("button", { type: "button", class: "btn fill sm-btn", style: "margin-top:8px;" }, "Choose & Upload image");
+    const cancelBtn = el("button", { type: "button", class: "btn line sm-btn", style: "margin-top:8px;margin-left:8px;" }, "Cancel");
+    const err = el("p", { class: "msg error" });
+
+    chooseBtn.addEventListener("click", () => {
+      err.textContent = "";
+      if (!altInp.value.trim()) {
+        err.textContent = "Alt text is required before uploading.";
+        altInp.focus();
+        return;
+      }
+      fileInp.click();
+    });
+
+    fileInp.addEventListener("change", async () => {
+      const file = fileInp.files && fileInp.files[0];
+      fileInp.value = "";
+      if (!file) return;
+      chooseBtn.disabled = true;
+      uploadMsg.className = "msg muted";
+      try {
+        const { publicUrl } = await uploadSiteImage(file, {
+          folder: getUploadFolder(),
+          preservePng: file.type === "image/png",
+          onProgress: (txt) => { uploadMsg.textContent = txt; }
+        });
+        const altClean = altInp.value.trim().replace(/[\[\]\r\n]/g, "");
+        insertAtCursor(`\n![${altClean}](${publicUrl})\n`, "");
+        uploadMsg.className = "msg ok";
+        uploadMsg.textContent = "Image inserted.";
+        inlineBar.hidden = true;
+      } catch (e) {
+        uploadMsg.className = "msg error";
+        uploadMsg.textContent = friendlyError(e);
+      } finally {
+        chooseBtn.disabled = false;
+      }
+    });
+
+    cancelBtn.addEventListener("click", () => { inlineBar.hidden = true; });
+
+    inlineBar.appendChild(altInp);
+    inlineBar.appendChild(fileInp);
+    inlineBar.appendChild(chooseBtn);
+    inlineBar.appendChild(cancelBtn);
+    inlineBar.appendChild(err);
+    altInp.focus();
+  });
+
+  prevBtn.addEventListener("click", () => {
+    previewMode = !previewMode;
+    prevBtn.setAttribute("aria-pressed", previewMode ? "true" : "false");
+    prevBtn.textContent = previewMode ? "Edit" : "Preview";
+    textarea.hidden = previewMode;
+    previewBox.hidden = !previewMode;
+    if (previewMode) {
+      previewBox.textContent = "";
+      previewBox.appendChild(renderRichText(textarea.value));
+    }
+  });
+
+  textarea.addEventListener("input", () => onChange(textarea.value));
+
+  toolbar.append(hBtn, bBtn, iBtn, ulBtn, linkBtn, imgBtn, prevBtn);
+  rtWrap.append(toolbar, inlineBar, textarea, previewBox, uploadMsg);
+  wrap.appendChild(rtWrap);
+  return { element: wrap, getValue: () => textarea.value };
+}
+
+function createLockIcon() {
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "12");
+  svg.setAttribute("height", "12");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2.2");
+  svg.setAttribute("aria-hidden", "true");
+  const rect = document.createElementNS(svgNS, "rect");
+  rect.setAttribute("x", "5");
+  rect.setAttribute("y", "11");
+  rect.setAttribute("width", "14");
+  rect.setAttribute("height", "10");
+  rect.setAttribute("rx", "2");
+  const path = document.createElementNS(svgNS, "path");
+  path.setAttribute("d", "M8 11V7a4 4 0 0 1 8 0v4");
+  svg.append(rect, path);
+  return svg;
+}
+
 /* ==================== TAB 5: PAGES ==================== */
 function renderPagesTab() {
   const panel = panels.pages;
   panel.textContent = "";
 
   const head = el("div", { class: "panel-head" });
-  head.appendChild(el("h1", { class: "panel-title" }, "Pages (Plain Text)"));
+  head.appendChild(el("h1", { class: "panel-title" }, "Pages"));
+  const addBtn = el("button", { type: "button", class: "btn fill" }, "Add page");
+  addBtn.addEventListener("click", () => {
+    if (!confirmDiscardIfDirty()) return;
+    setDirty(false);
+    state.selectedPageSlug = "__new__";
+    renderPagesTab();
+  });
+  head.appendChild(addBtn);
   panel.appendChild(head);
 
-  const journalNav = state.navItems.find((n) => n.kind === "journal");
-  const visibleSlugs = ["story", "contact"];
-  if (journalNav && journalNav.visible) visibleSlugs.push("journal");
+  const layout = el("div", { class: "products-layout" });
+  const leftCol = el("div");
+  const rightCol = el("div");
+  const listWrap = el("div", { class: "prod-list" });
+  leftCol.appendChild(listWrap);
 
-  visibleSlugs.forEach((slug) => {
-    const pageData = state.pages[slug] || { slug, title: slug, body: "" };
-    const box = el("div", { class: "section-box" });
-    box.appendChild(el("div", { class: "section-label" }, `Page: ${slug}`));
+  state.pages.forEach((pg) => {
+    const isBuiltin = BUILTIN_PAGE_SLUGS.includes(pg.slug);
+    const btn = el("button", {
+      type: "button",
+      class: `prod-item${state.selectedPageSlug === pg.slug ? " is-selected" : ""}`,
+      style: "grid-template-columns: 1fr;"
+    });
+    const info = el("div");
+    info.appendChild(el("div", { class: "prod-item-name" }, pg.title || pg.slug));
+    const meta = el("div", { class: "prod-item-meta" });
+    if (isBuiltin) {
+      const chip = el("span", { class: "chip lock-badge featured" });
+      chip.appendChild(createLockIcon());
+      chip.appendChild(document.createTextNode("Built-in"));
+      meta.appendChild(chip);
+    } else {
+      meta.appendChild(el("span", { class: "chip" }, `/p/${pg.slug}`));
+    }
+    meta.appendChild(el("span", { class: `chip${pg.published ? "" : " draft"}` }, pg.published ? "Published" : "Draft"));
+    info.appendChild(meta);
+    btn.appendChild(info);
 
-    const tField = el("div", { class: "field" });
-    tField.appendChild(el("label", { for: `pg-title-${slug}` }, "Heading"));
-    const tInp = el("input", { class: "input", id: `pg-title-${slug}`, type: "text" });
-    tInp.value = pageData.title || "";
-    tInp.addEventListener("input", () => setDirty(true));
-    tField.appendChild(tInp);
+    btn.addEventListener("click", () => {
+      if (state.selectedPageSlug === pg.slug) return;
+      if (!confirmDiscardIfDirty()) return;
+      setDirty(false);
+      state.selectedPageSlug = pg.slug;
+      renderPagesTab();
+    });
+    listWrap.appendChild(btn);
+  });
 
-    const bField = el("div", { class: "field" });
-    bField.appendChild(el("label", { for: `pg-body-${slug}` }, "Body (plain text, line breaks preserved)"));
-    const bInp = el("textarea", { class: "textarea", id: `pg-body-${slug}`, style: "min-height:140px;" });
-    bInp.value = pageData.body || "";
-    bInp.addEventListener("input", () => setDirty(true));
-    bField.appendChild(bInp);
+  const isNew = state.selectedPageSlug === "__new__";
+  const currentPage = isNew
+    ? { slug: "", title: "", body: "", published: true, cover_url: "", sort_order: state.pages.length + 1 }
+    : state.pages.find((p) => p.slug === state.selectedPageSlug) || state.pages[0];
 
-    const footer = el("div", { class: "footer-bar" });
-    const status = el("p", { class: "msg", "aria-live": "polite", style: "margin:0;" });
-    const saveBtn = el("button", { type: "button", class: "btn fill" }, `Save ${slug}`);
+  if (currentPage) {
+    renderPageForm(rightCol, currentPage, isNew);
+  }
 
-    saveBtn.addEventListener("click", async () => {
-      saveBtn.disabled = true;
-      saveBtn.textContent = "Saving...";
+  layout.append(leftCol, rightCol);
+  panel.appendChild(layout);
+}
+
+function renderPageForm(container, page, isNew) {
+  container.textContent = "";
+  const isBuiltin = !isNew && BUILTIN_PAGE_SLUGS.includes(page.slug);
+  const existingNav = !isNew && !isBuiltin
+    ? state.navItems.find((n) => n.kind === "custom" && n.url === `/p/${page.slug}`)
+    : null;
+
+  const draft = {
+    ...page,
+    previousSlug: isNew ? "" : page.slug,
+    showInNav: Boolean(existingNav && existingNav.visible !== false),
+    navLabel: (existingNav && existingNav.label) || page.title || ""
+  };
+  let slugEdited = !isNew;
+  const removedStorage = [];
+
+  container.appendChild(el("h2", { class: "panel-title" }, isNew ? "New Custom Page" : `Edit Page: ${page.title || page.slug}`));
+
+  const row1 = el("div", { class: "grid-2" });
+  const titleF = el("div", { class: "field" });
+  titleF.appendChild(el("label", { for: "pg-title" }, "Title"));
+  const titleInp = el("input", { class: "input", id: "pg-title", type: "text" });
+  titleInp.value = draft.title;
+  titleF.appendChild(titleInp);
+
+  const slugF = el("div", { class: "field" });
+  slugF.appendChild(el("label", { for: "pg-slug" }, isBuiltin ? "Slug (locked)" : "Slug (used at /p/<slug>)"));
+  const slugInp = el("input", { class: "input", id: "pg-slug", type: "text", disabled: isBuiltin });
+  slugInp.value = draft.slug;
+  const slugHint = el("p", { class: "msg" });
+  slugF.append(slugInp, slugHint);
+  row1.append(titleF, slugF);
+  container.appendChild(row1);
+
+  titleInp.addEventListener("input", () => {
+    setDirty(true);
+    draft.title = titleInp.value;
+    if (!isBuiltin && !slugEdited) {
+      draft.slug = slugify(titleInp.value);
+      slugInp.value = draft.slug;
+    }
+    if (!isBuiltin && !draft.navLabel) {
+      navLabelInp.value = draft.title;
+      draft.navLabel = draft.title;
+    }
+  });
+
+  if (!isBuiltin) {
+    slugInp.addEventListener("input", () => {
+      setDirty(true);
+      slugEdited = true;
+      draft.slug = slugify(slugInp.value);
+      const res = validateCustomPageSlug(draft.slug, state.pages, draft.previousSlug);
+      slugHint.className = res.ok ? "msg muted" : "msg error";
+      slugHint.textContent = res.ok ? `Route: /p/${res.slug}` : res.error;
+    });
+  }
+
+  /* Optional Cover Upload */
+  const coverBox = el("div", { class: "section-box" });
+  coverBox.appendChild(el("div", { class: "section-label" }, "Optional Cover Image"));
+  const coverRow = el("div", { class: "image-preview-row" });
+  const coverImg = el("img", { class: "cover-preview", alt: "Page cover preview", hidden: !draft.cover_url });
+  if (draft.cover_url) coverImg.src = draft.cover_url;
+  const coverFile = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
+  const coverBtn = el("button", { type: "button", class: "btn line sm-btn" }, draft.cover_url ? "Replace cover" : "Upload cover");
+  const coverRmBtn = el("button", { type: "button", class: "btn danger sm-btn", hidden: !draft.cover_url }, "Remove");
+  const coverMsg = el("p", { class: "msg muted", "aria-live": "polite" });
+
+  coverBtn.addEventListener("click", () => coverFile.click());
+  coverRmBtn.addEventListener("click", () => {
+    if (draft.cover_url) removedStorage.push(draft.cover_url);
+    draft.cover_url = "";
+    coverImg.hidden = true;
+    coverRmBtn.hidden = true;
+    coverBtn.textContent = "Upload cover";
+    setDirty(true);
+  });
+  coverFile.addEventListener("change", async () => {
+    const file = coverFile.files && coverFile.files[0];
+    coverFile.value = "";
+    if (!file) return;
+    coverBtn.disabled = true;
+    try {
+      const slugFolder = slugify(draft.slug || draft.title || "draft") || "draft";
+      const { publicUrl } = await uploadSiteImage(file, {
+        folder: `pages/${slugFolder}`,
+        preservePng: file.type === "image/png",
+        onProgress: (txt) => { coverMsg.textContent = txt; }
+      });
+      if (draft.cover_url) removedStorage.push(draft.cover_url);
+      draft.cover_url = publicUrl;
+      coverImg.src = publicUrl;
+      coverImg.hidden = false;
+      coverRmBtn.hidden = false;
+      coverBtn.textContent = "Replace cover";
+      coverMsg.className = "msg ok";
+      coverMsg.textContent = "Cover uploaded (click Save page).";
+      setDirty(true);
+    } catch (err) {
+      coverMsg.className = "msg error";
+      coverMsg.textContent = friendlyError(err);
+    } finally {
+      coverBtn.disabled = false;
+    }
+  });
+
+  coverRow.append(coverImg, coverBtn, coverRmBtn, coverFile);
+  coverBox.append(coverRow, coverMsg);
+  container.appendChild(coverBox);
+
+  /* Body Editor */
+  const editor = createRichTextEditor({
+    idPrefix: "pg",
+    labelText: "Body (Markdown subset, safe plain-text & rich preview)",
+    initialValue: draft.body,
+    getUploadFolder: () => `pages/${slugify(draft.slug || draft.title || "draft") || "draft"}`,
+    onChange: (val) => { draft.body = val; setDirty(true); }
+  });
+  container.appendChild(editor.element);
+
+  /* Switches */
+  const visBox = el("div", { class: "section-box" });
+  const pubLbl = el("label", { class: "switch-row" });
+  const pubCb = el("input", { type: "checkbox", checked: draft.published });
+  pubCb.addEventListener("change", () => { setDirty(true); draft.published = pubCb.checked; });
+  pubLbl.append(pubCb, el("span", {}, "Published (visible to visitors)"));
+  visBox.appendChild(pubLbl);
+
+  const navLabelInp = el("input", { class: "input", type: "text", placeholder: "Nav label" });
+  navLabelInp.value = draft.navLabel;
+  if (!isBuiltin) {
+    const navLbl = el("label", { class: "switch-row" });
+    const navCb = el("input", { type: "checkbox", checked: draft.showInNav });
+    const navLabelWrap = el("div", { class: "field", hidden: !draft.showInNav });
+    navLabelWrap.append(el("label", {}, "Nav bar label"), navLabelInp);
+    navCb.addEventListener("change", () => {
+      setDirty(true);
+      draft.showInNav = navCb.checked;
+      navLabelWrap.hidden = !draft.showInNav;
+    });
+    navLabelInp.addEventListener("input", () => { setDirty(true); draft.navLabel = navLabelInp.value; });
+    navLbl.append(navCb, el("span", {}, "Show in nav bar (adds /p/<slug> link)"));
+    visBox.append(navLbl, navLabelWrap);
+  }
+  container.appendChild(visBox);
+
+  /* Footer */
+  const footer = el("div", { class: "footer-bar" });
+  const status = el("p", { class: "msg", "aria-live": "polite", style: "margin:0;" });
+  const btns = el("div", { class: "confirm-box" });
+
+  if (!isNew && !isBuiltin) {
+    const delBtn = el("button", { type: "button", class: "btn danger" }, "Delete");
+    const confBtn = el("button", { type: "button", class: "btn danger", hidden: true }, "Confirm delete");
+    const cancBtn = el("button", { type: "button", class: "btn line", hidden: true }, "Cancel");
+
+    delBtn.addEventListener("click", () => { delBtn.hidden = true; confBtn.hidden = false; cancBtn.hidden = false; });
+    cancBtn.addEventListener("click", () => { delBtn.hidden = false; confBtn.hidden = true; cancBtn.hidden = true; });
+    confBtn.addEventListener("click", async () => {
+      confBtn.disabled = true;
       status.className = "msg muted";
-      status.textContent = "Saving page...";
+      status.textContent = "Deleting page...";
       try {
-        state.pages[slug] = await savePage(slug, { title: tInp.value, body: bInp.value });
+        await deletePage(page);
+        state.pages = state.pages.filter((p) => p.slug !== page.slug);
+        state.navItems = await getNav({ forceRefresh: true });
+        state.selectedPageSlug = state.pages[0] ? state.pages[0].slug : "story";
         setDirty(false);
-        status.className = "msg ok";
-        status.textContent = "Saved.";
+        renderPagesTab();
       } catch (err) {
         status.className = "msg error";
         status.textContent = friendlyError(err);
-      } finally {
-        saveBtn.disabled = false;
-        saveBtn.textContent = `Save ${slug}`;
+        confBtn.disabled = false;
       }
     });
+    btns.append(delBtn, confBtn, cancBtn);
+  }
 
-    footer.appendChild(status);
-    footer.appendChild(saveBtn);
-    box.appendChild(tField);
-    box.appendChild(bField);
-    box.appendChild(footer);
-    panel.appendChild(box);
+  const saveBtn = el("button", { type: "button", class: "btn fill" }, "Save page");
+  saveBtn.addEventListener("click", async () => {
+    const cleanTitle = draft.title.trim();
+    if (!cleanTitle) {
+      status.className = "msg error";
+      status.textContent = "Page title is required.";
+      return;
+    }
+    const cleanSlug = isBuiltin ? page.slug : slugify(draft.slug || cleanTitle);
+    if (!isBuiltin) {
+      const slugCheck = validateCustomPageSlug(cleanSlug, state.pages, draft.previousSlug);
+      if (!slugCheck.ok) {
+        status.className = "msg error";
+        status.textContent = slugCheck.error;
+        return;
+      }
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving...";
+    status.className = "msg muted";
+    status.textContent = "Saving page...";
+
+    try {
+      const saved = await savePage({
+        slug: cleanSlug,
+        previousSlug: draft.previousSlug,
+        title: cleanTitle,
+        body: editor.getValue(),
+        published: draft.published,
+        cover_url: draft.cover_url,
+        sort_order: draft.sort_order
+      });
+
+      if (!isBuiltin) {
+        await syncCustomPageNav(saved.slug, draft.showInNav, draft.navLabel || cleanTitle);
+        state.navItems = await getNav({ forceRefresh: true });
+      }
+
+      for (const oldUrl of removedStorage) {
+        if (oldUrl !== saved.cover_url) deleteSiteImageByUrl(oldUrl);
+      }
+
+      state.pages = await getPages({ includeDrafts: true, forceRefresh: true });
+      state.selectedPageSlug = saved.slug;
+      setDirty(false);
+      renderPagesTab();
+      const sNode = panels.pages.querySelector(".footer-bar .msg");
+      if (sNode) {
+        sNode.className = "msg ok";
+        sNode.textContent = "Page saved.";
+      }
+    } catch (err) {
+      status.className = "msg error";
+      status.textContent = friendlyError(err);
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Save page";
+    }
   });
+
+  btns.appendChild(saveBtn);
+  footer.append(status, btns);
+  container.appendChild(footer);
+}
+
+/* ==================== TAB 6: JOURNAL POSTS ==================== */
+function toDatetimeLocalValue(iso) {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function renderJournalTab() {
+  const panel = panels.journal;
+  panel.textContent = "";
+
+  const head = el("div", { class: "panel-head" });
+  head.appendChild(el("h1", { class: "panel-title" }, "Journal Posts"));
+  const newBtn = el("button", { type: "button", class: "btn fill" }, "New post");
+  newBtn.addEventListener("click", () => {
+    if (!confirmDiscardIfDirty()) return;
+    setDirty(false);
+    state.selectedPostId = "__new__";
+    renderJournalTab();
+  });
+  head.appendChild(newBtn);
+  panel.appendChild(head);
+
+  const layout = el("div", { class: "products-layout" });
+  const leftCol = el("div");
+  const rightCol = el("div");
+  const listWrap = el("div", { class: "prod-list" });
+  leftCol.appendChild(listWrap);
+
+  if (!state.posts.length) {
+    listWrap.appendChild(el("p", { class: "msg muted" }, "No journal posts yet. Click \"New post\" to write one."));
+  } else {
+    state.posts.forEach((post) => {
+      const btn = el("button", {
+        type: "button",
+        class: `prod-item${state.selectedPostId === post.id ? " is-selected" : ""}`,
+        style: "grid-template-columns: 1fr;"
+      });
+      const info = el("div");
+      info.appendChild(el("div", { class: "prod-item-name" }, post.title));
+      const meta = el("div", { class: "prod-item-meta" });
+      meta.appendChild(el("span", { class: `chip${post.published ? "" : " draft"}` }, post.published ? "Published" : "Draft"));
+      const dateStr = post.published_at ? new Date(post.published_at).toLocaleDateString() : "";
+      if (dateStr) meta.appendChild(el("span", { class: "chip" }, dateStr));
+      info.appendChild(meta);
+      btn.appendChild(info);
+      btn.addEventListener("click", () => {
+        if (state.selectedPostId === post.id) return;
+        if (!confirmDiscardIfDirty()) return;
+        setDirty(false);
+        state.selectedPostId = post.id;
+        renderJournalTab();
+      });
+      listWrap.appendChild(btn);
+    });
+  }
+
+  if (!state.selectedPostId && state.posts.length) {
+    state.selectedPostId = state.posts[0].id;
+  } else if (!state.selectedPostId) {
+    state.selectedPostId = "__new__";
+  }
+
+  const isNew = state.selectedPostId === "__new__";
+  const currentPost = isNew
+    ? { id: null, title: "", slug: "", excerpt: "", body: "", cover_url: "", published: false, published_at: new Date().toISOString() }
+    : state.posts.find((p) => p.id === state.selectedPostId) || state.posts[0];
+
+  if (currentPost) {
+    renderPostForm(rightCol, currentPost, isNew);
+  }
+
+  layout.append(leftCol, rightCol);
+  panel.appendChild(layout);
+}
+
+function renderPostForm(container, post, isNew) {
+  container.textContent = "";
+  const draft = { ...post };
+  let slugEdited = !isNew;
+  const removedStorage = [];
+
+  container.appendChild(el("h2", { class: "panel-title" }, isNew ? "New Journal Post" : `Edit Post: ${post.title}`));
+
+  const row1 = el("div", { class: "grid-2" });
+  const tF = el("div", { class: "field" });
+  tF.appendChild(el("label", { for: "post-title" }, "Title"));
+  const tInp = el("input", { class: "input", id: "post-title", type: "text" });
+  tInp.value = draft.title;
+  tF.appendChild(tInp);
+
+  const sF = el("div", { class: "field" });
+  sF.appendChild(el("label", { for: "post-slug" }, "Slug"));
+  const sInp = el("input", { class: "input", id: "post-slug", type: "text" });
+  sInp.value = draft.slug;
+  sF.appendChild(sInp);
+  row1.append(tF, sF);
+  container.appendChild(row1);
+
+  tInp.addEventListener("input", () => {
+    setDirty(true);
+    draft.title = tInp.value;
+    if (!slugEdited) {
+      draft.slug = slugify(tInp.value);
+      sInp.value = draft.slug;
+    }
+  });
+  sInp.addEventListener("input", () => {
+    setDirty(true);
+    slugEdited = true;
+    draft.slug = slugify(sInp.value);
+  });
+
+  const exF = el("div", { class: "field" });
+  exF.appendChild(el("label", { for: "post-excerpt" }, "Excerpt (short summary)"));
+  const exInp = el("textarea", { class: "textarea", id: "post-excerpt", style: "min-height:80px;" });
+  exInp.value = draft.excerpt;
+  exInp.addEventListener("input", () => { setDirty(true); draft.excerpt = exInp.value; });
+  exF.appendChild(exInp);
+  container.appendChild(exF);
+
+  /* Cover Image */
+  const coverBox = el("div", { class: "section-box" });
+  coverBox.appendChild(el("div", { class: "section-label" }, "Cover Image"));
+  const coverRow = el("div", { class: "image-preview-row" });
+  const coverImg = el("img", { class: "cover-preview", alt: "Post cover preview", hidden: !draft.cover_url });
+  if (draft.cover_url) coverImg.src = draft.cover_url;
+  const coverFile = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
+  const coverBtn = el("button", { type: "button", class: "btn line sm-btn" }, draft.cover_url ? "Replace cover" : "Upload cover");
+  const coverRmBtn = el("button", { type: "button", class: "btn danger sm-btn", hidden: !draft.cover_url }, "Remove");
+  const coverMsg = el("p", { class: "msg muted", "aria-live": "polite" });
+
+  coverBtn.addEventListener("click", () => coverFile.click());
+  coverRmBtn.addEventListener("click", () => {
+    if (draft.cover_url) removedStorage.push(draft.cover_url);
+    draft.cover_url = "";
+    coverImg.hidden = true;
+    coverRmBtn.hidden = true;
+    coverBtn.textContent = "Upload cover";
+    setDirty(true);
+  });
+  coverFile.addEventListener("change", async () => {
+    const file = coverFile.files && coverFile.files[0];
+    coverFile.value = "";
+    if (!file) return;
+    coverBtn.disabled = true;
+    try {
+      const slugFolder = slugify(draft.slug || draft.title || "draft") || "draft";
+      const { publicUrl } = await uploadSiteImage(file, {
+        folder: `posts/${slugFolder}`,
+        preservePng: file.type === "image/png",
+        onProgress: (txt) => { coverMsg.textContent = txt; }
+      });
+      if (draft.cover_url) removedStorage.push(draft.cover_url);
+      draft.cover_url = publicUrl;
+      coverImg.src = publicUrl;
+      coverImg.hidden = false;
+      coverRmBtn.hidden = false;
+      coverBtn.textContent = "Replace cover";
+      coverMsg.className = "msg ok";
+      coverMsg.textContent = "Cover uploaded (click Save post).";
+      setDirty(true);
+    } catch (err) {
+      coverMsg.className = "msg error";
+      coverMsg.textContent = friendlyError(err);
+    } finally {
+      coverBtn.disabled = false;
+    }
+  });
+
+  coverRow.append(coverImg, coverBtn, coverRmBtn, coverFile);
+  coverBox.append(coverRow, coverMsg);
+  container.appendChild(coverBox);
+
+  /* Body Editor */
+  const editor = createRichTextEditor({
+    idPrefix: "post",
+    labelText: "Post body (Markdown subset + Preview)",
+    initialValue: draft.body,
+    getUploadFolder: () => `posts/${slugify(draft.slug || draft.title || "draft") || "draft"}`,
+    onChange: (val) => { draft.body = val; setDirty(true); }
+  });
+  container.appendChild(editor.element);
+
+  /* Publish Options */
+  const pubBox = el("div", { class: "section-box" });
+  const grid = el("div", { class: "grid-2" });
+  const pubLbl = el("label", { class: "switch-row" });
+  const pubCb = el("input", { type: "checkbox", checked: draft.published });
+  pubCb.addEventListener("change", () => { setDirty(true); draft.published = pubCb.checked; });
+  pubLbl.append(pubCb, el("span", {}, "Published"));
+
+  const dateF = el("div", { class: "field", style: "margin-top:0;" });
+  dateF.appendChild(el("label", { for: "post-date" }, "Publish date"));
+  const dateInp = el("input", { class: "input", id: "post-date", type: "datetime-local" });
+  dateInp.value = toDatetimeLocalValue(draft.published_at);
+  dateInp.addEventListener("input", () => {
+    setDirty(true);
+    const parsed = new Date(dateInp.value);
+    if (!Number.isNaN(parsed.getTime())) draft.published_at = parsed.toISOString();
+  });
+  dateF.appendChild(dateInp);
+  grid.append(pubLbl, dateF);
+  pubBox.appendChild(grid);
+  container.appendChild(pubBox);
+
+  const footer = el("div", { class: "footer-bar" });
+  const status = el("p", { class: "msg", "aria-live": "polite", style: "margin:0;" });
+  const btns = el("div", { class: "confirm-box" });
+
+  if (!isNew) {
+    const delBtn = el("button", { type: "button", class: "btn danger" }, "Delete");
+    const confBtn = el("button", { type: "button", class: "btn danger", hidden: true }, "Confirm delete");
+    const cancBtn = el("button", { type: "button", class: "btn line", hidden: true }, "Cancel");
+
+    delBtn.addEventListener("click", () => { delBtn.hidden = true; confBtn.hidden = false; cancBtn.hidden = false; });
+    cancBtn.addEventListener("click", () => { delBtn.hidden = false; confBtn.hidden = true; cancBtn.hidden = true; });
+    confBtn.addEventListener("click", async () => {
+      confBtn.disabled = true;
+      status.className = "msg muted";
+      status.textContent = "Deleting post...";
+      try {
+        await deletePost(post);
+        state.posts = state.posts.filter((p) => p.id !== post.id);
+        state.selectedPostId = state.posts[0] ? state.posts[0].id : "__new__";
+        setDirty(false);
+        renderJournalTab();
+      } catch (err) {
+        status.className = "msg error";
+        status.textContent = friendlyError(err);
+        confBtn.disabled = false;
+      }
+    });
+    btns.append(delBtn, confBtn, cancBtn);
+  }
+
+  const saveBtn = el("button", { type: "button", class: "btn fill" }, "Save post");
+  saveBtn.addEventListener("click", async () => {
+    const cleanTitle = draft.title.trim();
+    const cleanSlug = slugify(draft.slug || cleanTitle);
+    if (!cleanTitle || !cleanSlug) {
+      status.className = "msg error";
+      status.textContent = "Post title and slug are required.";
+      return;
+    }
+    const conflict = state.posts.find((p) => p.id !== draft.id && p.slug === cleanSlug);
+    if (conflict) {
+      status.className = "msg error";
+      status.textContent = `Slug "${cleanSlug}" is already used by "${conflict.title}".`;
+      return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving...";
+    status.className = "msg muted";
+    status.textContent = "Saving post...";
+
+    try {
+      const saved = await savePost({
+        ...draft,
+        title: cleanTitle,
+        slug: cleanSlug,
+        body: editor.getValue()
+      });
+      for (const oldUrl of removedStorage) {
+        if (oldUrl !== saved.cover_url) deleteSiteImageByUrl(oldUrl);
+      }
+      state.posts = await getPosts({ includeDrafts: true, forceRefresh: true });
+      state.selectedPostId = saved.id;
+      setDirty(false);
+      renderJournalTab();
+      const sNode = panels.journal.querySelector(".footer-bar .msg");
+      if (sNode) {
+        sNode.className = "msg ok";
+        sNode.textContent = "Post saved.";
+      }
+    } catch (err) {
+      status.className = "msg error";
+      status.textContent = friendlyError(err);
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Save post";
+    }
+  });
+
+  btns.appendChild(saveBtn);
+  footer.append(status, btns);
+  container.appendChild(footer);
 }
 
 /* ==================== AUTH BOOTSTRAP ==================== */
 async function loadAllAdminData() {
-  const [products, categories, settings, navItems, countsMap, story, contact, journal] = await Promise.all([
+  const [products, categories, settings, navItems, countsMap, pages, posts] = await Promise.all([
     getProducts({ includeDrafts: true, forceRefresh: true }),
     getCategories({ forceRefresh: true }),
     getSettings({ forceRefresh: true }),
     getNav({ forceRefresh: true }),
     getClickCounts(),
-    getPage("story", { forceRefresh: true }),
-    getPage("contact", { forceRefresh: true }),
-    getPage("journal", { forceRefresh: true })
+    getPages({ includeDrafts: true, forceRefresh: true }),
+    getPosts({ includeDrafts: true, forceRefresh: true })
   ]);
 
   state.products = products;
@@ -1322,9 +2054,13 @@ async function loadAllAdminData() {
   state.settings = settings;
   state.navItems = navItems;
   state.countsMap = countsMap;
-  state.pages = { story, contact, journal };
+  state.pages = pages;
+  state.posts = posts;
   if (!state.selectedProductId && products.length) {
     state.selectedProductId = products[0].id;
+  }
+  if (!state.selectedPageSlug && pages.length) {
+    state.selectedPageSlug = pages[0].slug;
   }
 
   adminLogo.textContent = (settings && settings.brand_name) || "Angels Woodcraft";

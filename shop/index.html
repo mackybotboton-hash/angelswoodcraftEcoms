@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shop — Angels Woodcraft</title>
+  <meta name="description" content="Browse hand-carved Philippine ironwood (magkuno) serving trays, boards, plates, and souvenirs from Angels Woodcraft.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Shop — Angels Woodcraft">
+  <meta property="og:description" content="Browse hand-carved Philippine ironwood (magkuno) serving trays, boards, plates, and souvenirs from Angels Woodcraft.">
+  <meta property="og:image" content="/assets/og-default.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Shop — Angels Woodcraft">
+  <meta name="twitter:description" content="Browse hand-carved Philippine ironwood (magkuno) serving trays, boards, plates, and souvenirs from Angels Woodcraft.">
+  <meta name="twitter:image" content="/assets/og-default.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/shared/site.css">
+</head>
+<body class="site-page">
+  <header id="site-nav"></header>
+
+  <main class="page-shell">
+    <div class="page-header">
+      <span class="page-pill">Hand-Carved Magkuno</span>
+      <h1 class="page-h1">Shop Collection</h1>
+      <p class="page-lead">Every piece is shaped from dense Philippine ironwood by our family workshop in Bretania, San Agustin.</p>
+    </div>
+
+    <div class="shop-controls">
+      <input
+        type="search"
+        id="shop-search"
+        class="shop-search"
+        placeholder="Search by product name or category..."
+        aria-label="Search crafts"
+      >
+      <div class="filter-wrap">
+        <button
+          type="button"
+          id="filter-btn"
+          class="filter-btn"
+          aria-expanded="false"
+          aria-controls="filter-popover"
+        >
+          <span id="filter-btn-label">Filter: All</span>
+        </button>
+        <div id="filter-popover" class="filter-popover" role="region" aria-label="Filter by category" hidden></div>
+      </div>
+    </div>
+
+    <p class="shop-meta" id="shop-count" aria-live="polite">Loading collection...</p>
+    <div id="shop-grid" class="shop-grid"></div>
+    <div id="shop-empty" class="empty-state" hidden>
+      <h2>No crafts match your filter</h2>
+      <p>Try a different search word or reset your category filter.</p>
+      <button type="button" id="clear-filters" class="btn-pill line" style="margin-top:16px;">Clear filters</button>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/products.js"></script>
+  <script type="module" src="/shop/shop.js"></script>
+</body>
+</html>

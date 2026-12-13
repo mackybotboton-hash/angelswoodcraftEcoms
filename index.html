@@ -3,10 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>[BRAND] — Hand-Carved Philippine Ironwood</title>
+  <title>Angels Woodcraft — Hand-Carved Philippine Ironwood</title>
+  <meta name="description" content="Hand-carved Philippine ironwood (magkuno) serving trays, boards, and heirloom crafts from Bretania, San Agustin, Surigao del Sur.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Angels Woodcraft — Hand-Carved Philippine Ironwood">
+  <meta property="og:description" content="Hand-carved Philippine ironwood (magkuno) serving trays, boards, and heirloom crafts from Bretania, San Agustin, Surigao del Sur.">
+  <meta property="og:image" content="/assets/og-default.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Angels Woodcraft — Hand-Carved Philippine Ironwood">
+  <meta name="twitter:description" content="Hand-carved Philippine ironwood (magkuno) serving trays, boards, and heirloom crafts from Bretania, San Agustin, Surigao del Sur.">
+  <meta name="twitter:image" content="/assets/og-default.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/shared/site.css">
   <style>
     *, *::before, *::after {
       box-sizing: border-box;
@@ -997,13 +1008,12 @@
     <div class="slides" id="slides"></div>
 
     <header class="nav">
-      <a href="#top" class="logo" id="brand-logo">[BRAND]</a>
+      <a href="/" class="logo" id="brand-logo">[BRAND]</a>
       <nav class="nav-links" aria-label="Primary">
-        <a href="#home">Home</a>
-        <a href="#shop">Shop</a>
-        <a href="#our-story">Our Story</a>
-        <a href="#contact-us">Contact Us</a>
-        <a href="#journal">Journal</a>
+        <a href="/" aria-current="page">Home</a>
+        <a href="/shop">Shop</a>
+        <a href="/story">Our Story</a>
+        <a href="/contact">Visit Us</a>
       </nav>
       <div class="nav-right">
         <button type="button" class="nav-search" aria-label="Search">
@@ -1013,6 +1023,13 @@
           </svg>
         </button>
         <a href="#where-to-buy" class="nav-cta">Where to Buy</a>
+        <button type="button" class="nav-menu-btn" id="nav-menu-btn" aria-label="Open menu">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -1042,6 +1059,8 @@
       <h2 class="chooser-title" id="chooser-title">Where would you like to shop?</h2>
       <p class="chooser-subtitle" id="chooser-subtitle"></p>
       <div class="mp-list" id="chooser-list"></div>
+      <div class="chooser-visit" id="chooser-visit"></div>
+      <p class="chooser-aff" id="chooser-aff" hidden></p>
     </div>
   </div>
 
@@ -1052,7 +1071,8 @@
 
       const SLIDES = [
         {
-          id: "feast-tray",
+          id: "heirloom-tray",
+          slug: "heirloom-tray",
           image: "/assets/products/slide1.png",
           silhouette: "tray",
           alt: "Hand-carved Philippine ironwood (magkuno) heirloom lechon-style serving tray showcasing rich dark heartwood and sweeping natural grain",
@@ -1076,6 +1096,7 @@
         },
         {
           id: "grand-board",
+          slug: "grand-board",
           image: "/assets/products/slide2.png",
           silhouette: "board",
           alt: "Long hand-carved Philippine ironwood (magkuno) serving board with sculpted handle and dense, deep-polished grain",
@@ -1099,6 +1120,7 @@
         },
         {
           id: "round-plate",
+          slug: "round-plate",
           image: "/assets/products/slide3.png",
           silhouette: "plate",
           alt: "Smooth, hand-finished round Philippine ironwood (magkuno) plate revealing interlocking dark mineral-toned wood grain",
@@ -1190,6 +1212,10 @@
       const chooserCloseBtn = document.getElementById("chooser-close");
       const chooserSubtitle = document.getElementById("chooser-subtitle");
       const chooserList = document.getElementById("chooser-list");
+      const chooserVisitEl = document.getElementById("chooser-visit");
+      const chooserAffEl = document.getElementById("chooser-aff");
+      const navSearchBtn = document.querySelector(".nav-search");
+      const navMenuBtn = document.getElementById("nav-menu-btn");
 
       logoEl.textContent = BRAND;
       document.title = `${BRAND} — Hand-Carved Philippine Ironwood`;
@@ -1279,6 +1305,7 @@
 
         return {
           id: p.id,
+          slug: p.slug || p.id,
           image,
           silhouette: fallbackSil,
           alt: (p && p.alt_text) || `${name} hand-carved from Philippine ironwood (magkuno)`,
@@ -1387,6 +1414,8 @@
 
           const shopBtn = section.querySelector(".btn.fill");
           const learnBtn = section.querySelector(".btn.line");
+          const targetSlug = slide.slug || slide.id || "";
+          learnBtn.href = `/product/${encodeURIComponent(targetSlug)}`;
 
           shopBtn.addEventListener("click", (e) => {
             e.preventDefault();
@@ -1401,8 +1430,6 @@
               flyToPill(idx, shopBtn);
             }
           });
-
-          learnBtn.addEventListener("click", (e) => e.preventDefault());
 
           slidesRoot.appendChild(section);
           slideEls.push(section);
@@ -1438,6 +1465,30 @@
       let productsCache = Array.isArray(window.PRODUCTS) ? window.PRODUCTS : [];
       let dataLayer = null;
       let activeChooserSlide = null;
+      let overlayOpen = false;
+
+      function renderChooserVisit(settings) {
+        if (!chooserVisitEl) return;
+        const addr = (settings && settings.address) || "Bretania, San Agustin";
+        chooserVisitEl.textContent = "";
+        chooserVisitEl.appendChild(document.createTextNode(`Prefer to see it in person? Visit our shop in ${addr} `));
+        const link = document.createElement("a");
+        link.href = "/contact";
+        link.textContent = "Visit Us";
+        chooserVisitEl.appendChild(link);
+
+        if (chooserAffEl) {
+          const note = settings && typeof settings.affiliate_note === "string" ? settings.affiliate_note.trim() : "";
+          if (note) {
+            chooserAffEl.textContent = note;
+            chooserAffEl.hidden = false;
+          } else {
+            chooserAffEl.textContent = "";
+            chooserAffEl.hidden = true;
+          }
+        }
+      }
+      renderChooserVisit(null);
 
       function getProductForSlide(idx) {
         const list = Array.isArray(productsCache) ? productsCache : [];
@@ -1451,6 +1502,7 @@
 
       function applySettingsToNav(settings) {
         if (!settings) return;
+        renderChooserVisit(settings);
         const brandName = typeof settings.brand_name === "string" && settings.brand_name.trim()
           ? settings.brand_name.trim()
           : BRAND;
@@ -1468,17 +1520,24 @@
         } else {
           logoEl.textContent = brandName;
         }
-        document.title = `${brandName} — Hand-Carved Philippine Ironwood`;
+        if (typeof dataLayer?.setPageMeta === "function") {
+          dataLayer.setPageMeta({
+            title: `${brandName} — Hand-Carved Philippine Ironwood`,
+            description: settings.tagline || undefined
+          });
+        } else {
+          document.title = `${brandName} — Hand-Carved Philippine Ironwood`;
+        }
       }
 
       function applyNavItems(items) {
         if (!navLinksEl || !Array.isArray(items) || !items.length) return;
         const kindHref = {
-          home: "#home",
-          shop: "#shop",
-          story: "#our-story",
-          contact: "#contact-us",
-          journal: "#journal"
+          home: "/",
+          shop: "/shop",
+          story: "/story",
+          contact: "/contact",
+          journal: "/journal"
         };
 
         navLinksEl.textContent = "";
@@ -1498,8 +1557,8 @@
               a.rel = "noopener noreferrer";
             }
           } else {
-            a.href = kindHref[item.kind] || "#";
-            a.addEventListener("click", (e) => e.preventDefault());
+            a.href = kindHref[item.kind] || "/";
+            if (item.kind === "home") a.setAttribute("aria-current", "page");
           }
           navLinksEl.appendChild(a);
         });
@@ -1538,7 +1597,25 @@
         if (typeof layer.getNav === "function") {
           layer.getNav().then(applyNavItems).catch(() => {});
         }
+        if (navSearchBtn && typeof layer.openSearch === "function") {
+          navSearchBtn.addEventListener("click", () => layer.openSearch(navSearchBtn));
+        }
+        if (navMenuBtn && typeof layer.openMobileNav === "function") {
+          navMenuBtn.addEventListener("click", () => layer.openMobileNav(navMenuBtn));
+        }
       };
+
+      window.__heroOverlayState = (isOpen) => {
+        overlayOpen = Boolean(isOpen);
+        if (overlayOpen) {
+          stopAutoplay();
+          clearQueuedStep();
+        } else {
+          scheduleAutoplay();
+        }
+      };
+
+      window.__isHeroBusy = () => Boolean(chooserOpen || flyActive);
 
       function checkAdminHash() {
         if (window.location.hash === "#admin") {
@@ -1547,10 +1624,6 @@
       }
       checkAdminHash();
       window.addEventListener("hashchange", checkAdminHash);
-
-      document.querySelectorAll(".nav-links a, .logo").forEach((link) => {
-        link.addEventListener("click", (e) => e.preventDefault());
-      });
 
       navCtaEl.addEventListener("click", (e) => {
         e.preventDefault();
@@ -1943,10 +2016,10 @@
 
       function scheduleAutoplay() {
         stopAutoplay();
-        if (reducedMotionQuery.matches || document.hidden || chooserOpen || flyActive) return;
+        if (reducedMotionQuery.matches || document.hidden || chooserOpen || flyActive || overlayOpen) return;
         autoplayTimer = setTimeout(() => {
           autoplayTimer = 0;
-          if (reducedMotionQuery.matches || document.hidden || chooserOpen || flyActive) return;
+          if (reducedMotionQuery.matches || document.hidden || chooserOpen || flyActive || overlayOpen) return;
           go(current + 1, 1);
           scheduleAutoplay();
         }, AUTOPLAY_MS);
@@ -2216,7 +2289,7 @@
 
       window.addEventListener("wheel", (e) => {
         e.preventDefault();
-        if (chooserOpen || flyActive) return;
+        if (chooserOpen || flyActive || overlayOpen) return;
         let raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
         if (e.deltaMode === 1) raw *= 40;
         else if (e.deltaMode === 2) raw *= window.innerHeight;
@@ -2261,7 +2334,7 @@
       let tTracking = false;
 
       window.addEventListener("touchstart", (e) => {
-        if (chooserOpen || flyActive) {
+        if (chooserOpen || flyActive || overlayOpen) {
           tTracking = false;
           return;
         }
@@ -2275,12 +2348,12 @@
       }, { passive: true });
 
       window.addEventListener("touchmove", (e) => {
-        if (chooserOpen) return;
+        if (chooserOpen || overlayOpen) return;
         e.preventDefault();
       }, { passive: false });
 
       window.addEventListener("touchend", (e) => {
-        if (chooserOpen || flyActive || !tTracking || !e.changedTouches.length) return;
+        if (chooserOpen || flyActive || overlayOpen || !tTracking || !e.changedTouches.length) return;
         tTracking = false;
         const touch = e.changedTouches[0];
         const dx = touch.clientX - tStartX;
@@ -2302,7 +2375,8 @@
             return;
           }
           if (e.key === "Tab") {
-            const focusables = [chooserCloseBtn, ...chooserList.querySelectorAll(".mp-btn")];
+            const visitLink = chooserVisitEl ? chooserVisitEl.querySelector("a") : null;
+            const focusables = [chooserCloseBtn, ...chooserList.querySelectorAll(".mp-btn"), ...(visitLink ? [visitLink] : [])];
             if (focusables.length) {
               const first = focusables[0];
               const last = focusables[focusables.length - 1];
@@ -2320,7 +2394,7 @@
           }
           return;
         }
-        if (flyActive) return;
+        if (flyActive || overlayOpen) return;
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         let dir = 0;
         if (e.key === "ArrowDown" || e.key === "ArrowRight" || e.key === "PageDown") {
@@ -2350,9 +2424,42 @@
     })();
   </script>
   <script type="module">
-    import { getProducts, getSettings, getNav, trackMarketplaceClick } from "./data.js";
+    import { getProducts, getCategories, getSettings, getNav, trackMarketplaceClick } from "./data.js";
+    import { mountSearchOverlay } from "./shared/search.js";
+    import { mountMobileNavSheet, setPageMeta } from "./shared/chrome.js";
+
+    let searchOverlay = null;
+    let mobileSheet = null;
+    const syncOverlay = () => {
+      if (typeof window.__heroOverlayState === "function") {
+        window.__heroOverlayState(Boolean((searchOverlay && searchOverlay.isOpen()) || (mobileSheet && mobileSheet.isOpen())));
+      }
+    };
+
+    searchOverlay = mountSearchOverlay({
+      getProducts,
+      getCategories,
+      isBlocked: () => Boolean((window.__isHeroBusy && window.__isHeroBusy()) || (mobileSheet && mobileSheet.isOpen())),
+      onOpenChange: syncOverlay
+    });
+
+    mobileSheet = mountMobileNavSheet({
+      getNavFn: getNav,
+      getSettingsFn: getSettings,
+      currentPath: "/",
+      onOpenChange: syncOverlay
+    });
+
     if (typeof window.__attachDataLayer === "function") {
-      window.__attachDataLayer({ getProducts, getSettings, getNav, trackMarketplaceClick });
+      window.__attachDataLayer({
+        getProducts,
+        getSettings,
+        getNav,
+        trackMarketplaceClick,
+        setPageMeta,
+        openSearch: (btn) => searchOverlay.open(btn),
+        openMobileNav: (btn) => mobileSheet.open(btn)
+      });
     }
   </script>
 </body>

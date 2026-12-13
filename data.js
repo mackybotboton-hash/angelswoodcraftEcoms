@@ -47,6 +47,9 @@ export const HERO_THEMES = {
   }
 };
 
+export const BUILTIN_PAGE_SLUGS = ["story", "contact", "journal"];
+export const RESERVED_PAGE_SLUGS = ["admin", "shop", "product", "story", "contact", "journal", "p", "assets", "api"];
+
 const STORAGE_BUCKET = "site-images";
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
@@ -89,18 +92,27 @@ const DEFAULT_PAGES = {
     slug: "story",
     title: "Our Story",
     body: "[Editable placeholder] Angels Woodcraft is a small family workshop and souvenir store in Bretania, San Agustin, Surigao del Sur.\n\nEach serving tray, board, and plate is hand-carved from genuine Philippine ironwood (magkuno), prized for its density, deep grain, and heirloom durability.",
+    published: true,
+    cover_url: "",
+    sort_order: 1,
     updated_at: null
   },
   contact: {
     slug: "contact",
     title: "Visit Us",
     body: "[Editable placeholder] Find our souvenir store in Bretania, San Agustin, Surigao del Sur.\n\nMessage us on Facebook or Messenger for custom orders and inquiries.",
+    published: true,
+    cover_url: "",
+    sort_order: 2,
     updated_at: null
   },
   journal: {
     slug: "journal",
     title: "Journal",
     body: "[Editable placeholder] Notes from our family workshop in Bretania, San Agustin.",
+    published: true,
+    cover_url: "",
+    sort_order: 3,
     updated_at: null
   }
 };
@@ -180,12 +192,44 @@ const DEFAULT_FALLBACK = [
   }
 ];
 
+const CACHE_TTL_MS = 60_000;
 let clientPromise = null;
-const productsPromises = { public: null, drafts: null };
-let categoriesPromise = null;
-let settingsPromise = null;
-let navPromise = null;
-const pagePromises = new Map();
+const productsCache = { public: null, drafts: null };
+let categoriesCache = null;
+let settingsCache = null;
+let navCache = null;
+const pagesCache = { public: null, drafts: null };
+const pageCache = new Map();
+const postsCache = { public: null, drafts: null };
+
+function isFresh(entry) {
+  return Boolean(entry && (Date.now() - entry.at) < CACHE_TTL_MS);
+}
+
+export function resolveNavHref(item) {
+  if (!item) return "/";
+  const kind = item.kind;
+  if (kind === "home") return "/";
+  if (kind === "shop") return "/shop";
+  if (kind === "story") return "/story";
+  if (kind === "contact") return "/contact";
+  if (kind === "journal") return "/journal";
+  if (kind === "custom") {
+    const res = validateNavUrl(item.url);
+    return res.ok ? res.url : "#";
+  }
+  return "/";
+}
+
+export function placeholderThumbSvg(seed = 1) {
+  const idx = ((Number(seed) || 1) - 1) % 3;
+  const shapes = [
+    `<ellipse cx="90" cy="64" rx="68" ry="34" fill="#694d36"/>`,
+    `<rect x="18" y="42" width="120" height="44" rx="14" fill="#654a34"/><rect x="134" y="54" width="28" height="20" rx="8" fill="#654a34"/>`,
+    `<circle cx="90" cy="64" r="46" fill="#684d37"/>`
+  ];
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 128">${shapes[idx]}</svg>`)}`;
+}
 
 export function slugify(text) {
   return String(text || "")
@@ -362,17 +406,17 @@ export async function getSupabase() {
 }
 
 function invalidateProductsCache() {
-  productsPromises.public = null;
-  productsPromises.drafts = null;
+  productsCache.public = null;
+  productsCache.drafts = null;
 }
 
 export async function getProducts({ includeDrafts = false, forceRefresh = false } = {}) {
   const key = includeDrafts ? "drafts" : "public";
-  if (!forceRefresh && productsPromises[key]) {
-    return productsPromises[key];
+  if (!forceRefresh && isFresh(productsCache[key])) {
+    return productsCache[key].promise;
   }
 
-  productsPromises[key] = (async () => {
+  const promise = (async () => {
     const fallback = getFallbackProducts();
     try {
       const supabase = await getSupabase();
@@ -402,7 +446,7 @@ export async function getProducts({ includeDrafts = false, forceRefresh = false 
       }
 
       if (error || !Array.isArray(data) || data.length === 0) {
-        return includeDrafts ? fallback : fallback;
+        return fallback;
       }
 
       return data.map(normalizeProduct);
@@ -411,7 +455,8 @@ export async function getProducts({ includeDrafts = false, forceRefresh = false 
     }
   })();
 
-  return productsPromises[key];
+  productsCache[key] = { promise, at: Date.now() };
+  return promise;
 }
 
 function sanitizeLinksObject(links) {
@@ -537,9 +582,9 @@ export async function deleteProduct(product) {
 }
 
 export async function getCategories({ forceRefresh = false } = {}) {
-  if (!forceRefresh && categoriesPromise) return categoriesPromise;
+  if (!forceRefresh && isFresh(categoriesCache)) return categoriesCache.promise;
 
-  categoriesPromise = (async () => {
+  const promise = (async () => {
     const fallback = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
     try {
       const supabase = await getSupabase();
@@ -556,7 +601,8 @@ export async function getCategories({ forceRefresh = false } = {}) {
     }
   })();
 
-  return categoriesPromise;
+  categoriesCache = { promise, at: Date.now() };
+  return promise;
 }
 
 export async function saveCategory(cat) {
@@ -582,7 +628,7 @@ export async function saveCategory(cat) {
     .select("*")
     .single();
   if (error) throw error;
-  categoriesPromise = null;
+  categoriesCache = null;
   return data;
 }
 
@@ -597,7 +643,7 @@ export async function reorderCategories(list) {
       .eq("id", c.id);
     if (error) throw error;
   }
-  categoriesPromise = null;
+  categoriesCache = null;
 }
 
 export async function deleteCategory(id) {
@@ -605,14 +651,14 @@ export async function deleteCategory(id) {
   if (!supabase) throw new Error("Supabase is not configured.");
   const { error } = await supabase.from("categories").delete().eq("id", id);
   if (error) throw error;
-  categoriesPromise = null;
+  categoriesCache = null;
   invalidateProductsCache();
 }
 
 export async function getSettings({ forceRefresh = false } = {}) {
-  if (!forceRefresh && settingsPromise) return settingsPromise;
+  if (!forceRefresh && isFresh(settingsCache)) return settingsCache.promise;
 
-  settingsPromise = (async () => {
+  const promise = (async () => {
     const fallback = { ...DEFAULT_SETTINGS };
     try {
       const supabase = await getSupabase();
@@ -629,7 +675,8 @@ export async function getSettings({ forceRefresh = false } = {}) {
     }
   })();
 
-  return settingsPromise;
+  settingsCache = { promise, at: Date.now() };
+  return promise;
 }
 
 export async function saveSettings(settings) {
@@ -664,14 +711,14 @@ export async function saveSettings(settings) {
     .select("*")
     .single();
   if (error) throw error;
-  settingsPromise = null;
+  settingsCache = null;
   return data || payload;
 }
 
 export async function getNav({ forceRefresh = false } = {}) {
-  if (!forceRefresh && navPromise) return navPromise;
+  if (!forceRefresh && isFresh(navCache)) return navCache.promise;
 
-  navPromise = (async () => {
+  const promise = (async () => {
     const fallback = DEFAULT_NAV.map((n) => ({ ...n }));
     try {
       const supabase = await getSupabase();
@@ -687,7 +734,8 @@ export async function getNav({ forceRefresh = false } = {}) {
     }
   })();
 
-  return navPromise;
+  navCache = { promise, at: Date.now() };
+  return promise;
 }
 
 export async function saveNavItems(items) {
@@ -727,7 +775,7 @@ export async function saveNavItems(items) {
     saved.push(data);
   }
 
-  navPromise = null;
+  navCache = null;
   return saved;
 }
 
@@ -741,51 +789,371 @@ export async function deleteNavItem(item) {
     const { error } = await supabase.from("nav_items").delete().eq("id", item.id).eq("kind", "custom");
     if (error) throw error;
   }
-  navPromise = null;
+  navCache = null;
 }
 
-export async function getPage(slug, { forceRefresh = false } = {}) {
-  const key = String(slug || "").trim();
-  if (!forceRefresh && pagePromises.has(key)) return pagePromises.get(key);
+export function validateCustomPageSlug(raw, existingPages = [], currentSlug = "") {
+  const s = slugify(raw);
+  if (!s || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s) || s.length > 120) {
+    return { ok: false, slug: s, error: "Use lowercase letters, numbers, and hyphens only." };
+  }
+  if (RESERVED_PAGE_SLUGS.includes(s)) {
+    return { ok: false, slug: s, error: `"${s}" is a reserved route slug.` };
+  }
+  if (existingPages.some((p) => p && p.slug === s && p.slug !== currentSlug)) {
+    return { ok: false, slug: s, error: `Slug "${s}" is already in use.` };
+  }
+  return { ok: true, slug: s, error: "" };
+}
 
-  const p = (async () => {
-    const fallback = DEFAULT_PAGES[key] ? { ...DEFAULT_PAGES[key] } : { slug: key, title: "", body: "", updated_at: null };
+export function extractSiteImageUrls(markdown) {
+  const urls = [];
+  const re = /https:\/\/[^\s)"'<>]+/gi;
+  const matches = String(markdown || "").match(re) || [];
+  for (const m of matches) {
+    if (m.includes(`/storage/v1/object/public/${STORAGE_BUCKET}/`)) {
+      urls.push(m);
+    }
+  }
+  return Array.from(new Set(urls));
+}
+
+function normalizePage(item) {
+  const slug = String((item && item.slug) || "").trim();
+  const def = DEFAULT_PAGES[slug] || {};
+  return {
+    slug,
+    title: typeof item.title === "string" ? item.title : (def.title || ""),
+    body: typeof item.body === "string" ? item.body : (def.body || ""),
+    published: typeof item.published === "boolean" ? item.published : true,
+    cover_url: typeof item.cover_url === "string" ? item.cover_url : "",
+    sort_order: Number.isFinite(Number(item.sort_order)) ? Number(item.sort_order) : (def.sort_order || 0),
+    updated_at: item.updated_at ?? null
+  };
+}
+
+function normalizePost(item) {
+  return {
+    id: item.id || null,
+    slug: String(item.slug || "").trim(),
+    title: String(item.title || "").trim(),
+    excerpt: typeof item.excerpt === "string" ? item.excerpt : "",
+    body: typeof item.body === "string" ? item.body : "",
+    cover_url: typeof item.cover_url === "string" ? item.cover_url : "",
+    published: Boolean(item.published),
+    published_at: item.published_at || new Date().toISOString(),
+    updated_at: item.updated_at || null
+  };
+}
+
+function invalidatePagesCache() {
+  pagesCache.public = null;
+  pagesCache.drafts = null;
+  pageCache.clear();
+}
+
+function invalidatePostsCache() {
+  postsCache.public = null;
+  postsCache.drafts = null;
+}
+
+export async function getPages({ includeDrafts = false, forceRefresh = false } = {}) {
+  const key = includeDrafts ? "drafts" : "public";
+  if (!forceRefresh && isFresh(pagesCache[key])) return pagesCache[key].promise;
+
+  const promise = (async () => {
+    const fallback = Object.values(DEFAULT_PAGES).map(normalizePage);
     try {
       const supabase = await getSupabase();
       if (!supabase) return fallback;
-      const { data, error } = await supabase
+
+      let query = supabase
         .from("pages")
-        .select("slug, title, body, updated_at")
-        .eq("slug", key)
-        .maybeSingle();
-      if (error || !data) return fallback;
-      return data;
+        .select("slug, title, body, published, cover_url, sort_order, updated_at")
+        .order("sort_order", { ascending: true })
+        .order("slug", { ascending: true });
+      if (!includeDrafts) query = query.eq("published", true);
+
+      let { data, error } = await query;
+      if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
+        const legacy = await supabase
+          .from("pages")
+          .select("slug, title, body, updated_at")
+          .order("slug", { ascending: true });
+        data = legacy.data;
+        error = legacy.error;
+      }
+
+      if (error || !Array.isArray(data) || data.length === 0) return fallback;
+      return data.map(normalizePage);
     } catch {
       return fallback;
     }
   })();
 
-  pagePromises.set(key, p);
-  return p;
+  pagesCache[key] = { promise, at: Date.now() };
+  return promise;
 }
 
-export async function savePage(slug, { title, body }) {
+export async function getPage(slug, { includeDrafts = false, forceRefresh = false } = {}) {
+  const key = String(slug || "").trim();
+  const cacheKey = `${includeDrafts ? "drafts" : "public"}:${key}`;
+  if (!forceRefresh && isFresh(pageCache.get(cacheKey))) return pageCache.get(cacheKey).promise;
+
+  const promise = (async () => {
+    const fallback = DEFAULT_PAGES[key] ? normalizePage(DEFAULT_PAGES[key]) : null;
+    try {
+      const supabase = await getSupabase();
+      if (!supabase) return fallback;
+
+      let query = supabase
+        .from("pages")
+        .select("slug, title, body, published, cover_url, sort_order, updated_at")
+        .eq("slug", key);
+      if (!includeDrafts) query = query.eq("published", true);
+
+      let { data, error } = await query.maybeSingle();
+      if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
+        const legacy = await supabase
+          .from("pages")
+          .select("slug, title, body, updated_at")
+          .eq("slug", key)
+          .maybeSingle();
+        data = legacy.data;
+        error = legacy.error;
+      }
+
+      if (error) return fallback;
+      if (!data) return includeDrafts ? fallback : null;
+      return normalizePage(data);
+    } catch {
+      return fallback;
+    }
+  })();
+
+  pageCache.set(cacheKey, { promise, at: Date.now() });
+  return promise;
+}
+
+export async function savePage(slugOrPage, maybeFields) {
   const supabase = await getSupabase();
   if (!supabase) throw new Error("Supabase is not configured.");
+
+  const input = typeof slugOrPage === "string"
+    ? { slug: slugOrPage, ...(maybeFields || {}) }
+    : (slugOrPage || {});
+
+  const slug = slugify(input.slug);
+  if (!slug) throw new Error("Page slug is required.");
+
+  const isBuiltin = BUILTIN_PAGE_SLUGS.includes(slug);
+  const previousSlug = input.previousSlug ? slugify(input.previousSlug) : slug;
+  if (!isBuiltin) {
+    const existing = await getPages({ includeDrafts: true, forceRefresh: true });
+    const slugCheck = validateCustomPageSlug(slug, existing, previousSlug);
+    if (!slugCheck.ok) throw new Error(slugCheck.error);
+  }
+
+  const coverCheck = validateOptionalUrl(input.cover_url, { allowRelative: true });
+  if (!coverCheck.ok) throw new Error(`Cover image: ${coverCheck.error}`);
+
   const payload = {
     slug,
-    title: String(title || "").trim(),
-    body: String(body || ""),
+    title: String(input.title || "").trim(),
+    body: String(input.body || ""),
+    published: input.published !== false,
+    cover_url: coverCheck.url,
+    sort_order: Number.isFinite(Number(input.sort_order)) ? Number(input.sort_order) : 0,
     updated_at: new Date().toISOString()
   };
+
   const { data, error } = await supabase
     .from("pages")
     .upsert(payload, { onConflict: "slug" })
     .select("*")
     .single();
   if (error) throw error;
-  pagePromises.delete(slug);
-  return data || payload;
+
+  if (!isBuiltin && previousSlug && previousSlug !== slug && !BUILTIN_PAGE_SLUGS.includes(previousSlug)) {
+    await supabase.from("pages").delete().eq("slug", previousSlug);
+    await supabase
+      .from("nav_items")
+      .update({ url: `/p/${slug}` })
+      .eq("kind", "custom")
+      .eq("url", `/p/${previousSlug}`);
+    navCache = null;
+  }
+
+  invalidatePagesCache();
+  return normalizePage(data || payload);
+}
+
+export async function deletePage(page) {
+  const slug = typeof page === "string" ? page : page && page.slug;
+  if (!slug || BUILTIN_PAGE_SLUGS.includes(slug)) {
+    throw new Error("Built-in pages cannot be deleted.");
+  }
+  const supabase = await getSupabase();
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { error } = await supabase.from("pages").delete().eq("slug", slug);
+  if (error) throw error;
+
+  await supabase
+    .from("nav_items")
+    .delete()
+    .eq("kind", "custom")
+    .eq("url", `/p/${slug}`);
+  navCache = null;
+  invalidatePagesCache();
+
+  if (page && typeof page === "object") {
+    const urls = [page.cover_url, ...extractSiteImageUrls(page.body)];
+    await Promise.all(urls.filter(Boolean).map((u) => deleteSiteImageByUrl(u)));
+  }
+}
+
+export async function syncCustomPageNav(slug, showInNav, label) {
+  if (!slug || BUILTIN_PAGE_SLUGS.includes(slug)) return;
+  const supabase = await getSupabase();
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const targetUrl = `/p/${slug}`;
+  const items = await getNav({ forceRefresh: true });
+  const existing = items.find((n) => n.kind === "custom" && n.url === targetUrl);
+
+  if (showInNav) {
+    const cleanLabel = String(label || "").trim() || slug;
+    if (existing && !String(existing.id).startsWith("nav-")) {
+      const { error } = await supabase
+        .from("nav_items")
+        .update({ label: cleanLabel, visible: true })
+        .eq("id", existing.id);
+      if (error) throw error;
+    } else {
+      const maxPos = items.reduce((m, n) => Math.max(m, Number(n.position) || 0), 0);
+      const { error } = await supabase.from("nav_items").insert({
+        label: cleanLabel,
+        kind: "custom",
+        url: targetUrl,
+        position: maxPos + 1,
+        visible: true
+      });
+      if (error) throw error;
+    }
+  } else if (existing && !String(existing.id).startsWith("nav-")) {
+    const { error } = await supabase
+      .from("nav_items")
+      .delete()
+      .eq("id", existing.id)
+      .eq("kind", "custom");
+    if (error) throw error;
+  }
+
+  navCache = null;
+}
+
+export async function getPosts({ includeDrafts = false, forceRefresh = false } = {}) {
+  const key = includeDrafts ? "drafts" : "public";
+  if (!forceRefresh && isFresh(postsCache[key])) return postsCache[key].promise;
+
+  const promise = (async () => {
+    try {
+      const supabase = await getSupabase();
+      if (!supabase) return [];
+      let query = supabase
+        .from("posts")
+        .select("id, slug, title, excerpt, body, cover_url, published, published_at, updated_at")
+        .order("published_at", { ascending: false });
+      if (!includeDrafts) query = query.eq("published", true);
+
+      const { data, error } = await query;
+      if (error || !Array.isArray(data)) return [];
+      return data.map(normalizePost);
+    } catch {
+      return [];
+    }
+  })();
+
+  postsCache[key] = { promise, at: Date.now() };
+  return promise;
+}
+
+export async function getPost(slug, { includeDrafts = false, forceRefresh = false } = {}) {
+  const key = String(slug || "").trim();
+  if (!key) return null;
+  if (!forceRefresh) {
+    const list = await getPosts({ includeDrafts });
+    const hit = list.find((p) => p.slug === key);
+    if (hit) return hit;
+  }
+  try {
+    const supabase = await getSupabase();
+    if (!supabase) return null;
+    let query = supabase
+      .from("posts")
+      .select("id, slug, title, excerpt, body, cover_url, published, published_at, updated_at")
+      .eq("slug", key);
+    if (!includeDrafts) query = query.eq("published", true);
+    const { data, error } = await query.maybeSingle();
+    if (error || !data) return null;
+    return normalizePost(data);
+  } catch {
+    return null;
+  }
+}
+
+export async function savePost(post) {
+  const supabase = await getSupabase();
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const title = String(post.title || "").trim();
+  if (!title) throw new Error("Post title is required.");
+  const slug = slugify(post.slug || title);
+  if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 120) {
+    throw new Error("Post slug must use lowercase letters, numbers, and hyphens.");
+  }
+
+  const coverCheck = validateOptionalUrl(post.cover_url, { allowRelative: true });
+  if (!coverCheck.ok) throw new Error(`Cover image: ${coverCheck.error}`);
+
+  const payload = {
+    slug,
+    title,
+    excerpt: String(post.excerpt || "").trim(),
+    body: String(post.body || ""),
+    cover_url: coverCheck.url,
+    published: Boolean(post.published),
+    published_at: post.published_at || new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  };
+  if (post.id) payload.id = post.id;
+
+  const { data, error } = await supabase
+    .from("posts")
+    .upsert(payload, { onConflict: post.id ? "id" : "slug" })
+    .select("*")
+    .single();
+  if (error) throw error;
+
+  invalidatePostsCache();
+  return normalizePost(data || payload);
+}
+
+export async function deletePost(post) {
+  const supabase = await getSupabase();
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const id = typeof post === "string" ? post : post.id;
+  if (!id) throw new Error("Post ID missing.");
+
+  const { error } = await supabase.from("posts").delete().eq("id", id);
+  if (error) throw error;
+  invalidatePostsCache();
+
+  if (post && typeof post === "object") {
+    const urls = [post.cover_url, ...extractSiteImageUrls(post.body)];
+    await Promise.all(urls.filter(Boolean).map((u) => deleteSiteImageByUrl(u)));
+  }
 }
 
 function extractStoragePath(url) {

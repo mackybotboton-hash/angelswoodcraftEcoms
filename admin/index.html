@@ -432,6 +432,74 @@
       flex-wrap: wrap;
     }
 
+    .rt-wrap { margin-top: 8px; }
+
+    .rt-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .rt-inline-bar {
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(14, 15, 13, 0.72);
+      margin-bottom: 10px;
+    }
+
+    .rt-preview {
+      min-height: 180px;
+      padding: 16px 18px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: rgba(14, 15, 13, 0.85);
+      color: var(--ink);
+      line-height: 1.6;
+      font-size: 14.5px;
+    }
+
+    .rt-preview h1, .rt-preview h2, .rt-preview h3 {
+      font-family: 'Archivo', sans-serif;
+      font-weight: 900;
+      font-stretch: 112%;
+      text-transform: uppercase;
+      margin: 14px 0 8px;
+      line-height: 1.1;
+    }
+    .rt-preview h1:first-child, .rt-preview h2:first-child, .rt-preview h3:first-child { margin-top: 0; }
+    .rt-preview h1 { font-size: 24px; }
+    .rt-preview h2 { font-size: 20px; }
+    .rt-preview h3 { font-size: 17px; }
+    .rt-preview p { margin: 8px 0; color: var(--muted); }
+    .rt-preview ul, .rt-preview ol { margin: 8px 0 8px 22px; color: var(--muted); }
+    .rt-preview li { margin: 4px 0; }
+    .rt-preview blockquote {
+      margin: 10px 0;
+      padding: 6px 14px;
+      border-left: 3px solid var(--accent);
+      background: rgba(207, 158, 97, 0.08);
+    }
+    .rt-preview hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+    .rt-preview a { color: var(--accent); text-decoration: underline; }
+    .rt-preview img { border-radius: 10px; margin: 10px 0; display: block; }
+
+    .cover-preview {
+      width: 160px;
+      height: 100px;
+      border-radius: 12px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      background: rgba(14, 15, 13, 0.9);
+    }
+
+    .lock-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
     @media (max-width: 900px) {
       .products-layout { grid-template-columns: 1fr; }
       .grid-2 { grid-template-columns: 1fr; }
@@ -491,6 +559,7 @@
         <button type="button" class="tab-btn" role="tab" id="tab-nav" data-tab="nav" aria-selected="false" aria-controls="panel-nav">Nav bar</button>
         <button type="button" class="tab-btn" role="tab" id="tab-settings" data-tab="settings" aria-selected="false" aria-controls="panel-settings">Brand &amp; Contact</button>
         <button type="button" class="tab-btn" role="tab" id="tab-pages" data-tab="pages" aria-selected="false" aria-controls="panel-pages">Pages</button>
+        <button type="button" class="tab-btn" role="tab" id="tab-journal" data-tab="journal" aria-selected="false" aria-controls="panel-journal">Journal</button>
       </div>
 
       <section class="panel" id="panel-products" role="tabpanel" aria-labelledby="tab-products"></section>
@@ -498,6 +567,7 @@
       <section class="panel" id="panel-nav" role="tabpanel" aria-labelledby="tab-nav" hidden></section>
       <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden></section>
       <section class="panel" id="panel-pages" role="tabpanel" aria-labelledby="tab-pages" hidden></section>
+      <section class="panel" id="panel-journal" role="tabpanel" aria-labelledby="tab-journal" hidden></section>
     </section>
   </main>
 

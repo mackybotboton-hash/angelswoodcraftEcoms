@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Journal — Angels Woodcraft</title>
+  <meta name="description" content="Stories, woodcraft notes, and workshop updates from Angels Woodcraft in Bretania, San Agustin.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Journal — Angels Woodcraft">
+  <meta property="og:description" content="Stories, woodcraft notes, and workshop updates from Angels Woodcraft in Bretania, San Agustin.">
+  <meta property="og:image" content="/assets/og-default.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Journal — Angels Woodcraft">
+  <meta name="twitter:description" content="Stories, woodcraft notes, and workshop updates from Angels Woodcraft in Bretania, San Agustin.">
+  <meta name="twitter:image" content="/assets/og-default.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/shared/site.css">
+</head>
+<body class="site-page">
+  <header id="site-nav"></header>
+
+  <main class="page-shell">
+    <div class="page-header">
+      <span class="page-pill">Workshop Notes</span>
+      <h1 class="page-h1" id="journal-heading">Journal</h1>
+      <p class="page-lead" id="journal-intro"></p>
+    </div>
+
+    <div id="journal-list" class="journal-grid"></div>
+    <div id="journal-empty" class="empty-state" hidden>
+      <h2>Coming soon</h2>
+      <p>Stories from our magkuno workshop in Bretania, San Agustin will appear here soon.</p>
+      <a href="/shop" class="btn-pill fill" style="margin-top:16px;">Browse Shop</a>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/products.js"></script>
+  <script type="module">
+    import { getPosts, getPage, validateOptionalUrl, placeholderThumbSvg } from "/data.js";
+    import { mountPageChrome, setPageMeta } from "/shared/chrome.js";
+
+    const navEl = document.getElementById("site-nav");
+    const footerEl = document.getElementById("site-footer");
+    const headingEl = document.getElementById("journal-heading");
+    const introEl = document.getElementById("journal-intro");
+    const listEl = document.getElementById("journal-list");
+    const emptyEl = document.getElementById("journal-empty");
+
+    const [chrome, page, posts] = await Promise.all([
+      mountPageChrome({ navEl, footerEl, currentPath: "/journal" }),
+      getPage("journal"),
+      getPosts({ includeDrafts: false })
+    ]);
+
+    const brandName = (chrome.settings && chrome.settings.brand_name) || "Angels Woodcraft";
+    if (page && page.title) headingEl.textContent = page.title;
+    if (page && page.body) introEl.textContent = page.body.split(/\r?\n/)[0] || "";
+
+    setPageMeta({
+      title: `${headingEl.textContent} — ${brandName}`,
+      description: introEl.textContent || `Journal stories from ${brandName}.`
+    });
+
+    const publishedPosts = (posts || []).filter((p) => p && p.published);
+    if (!publishedPosts.length) {
+      emptyEl.hidden = false;
+    } else {
+      publishedPosts.forEach((post, idx) => {
+        const card = document.createElement("a");
+        card.className = "journal-card";
+        card.href = `/journal/${encodeURIComponent(post.slug)}`;
+
+        const coverCheck = validateOptionalUrl(post.cover_url, { allowRelative: true });
+        if (coverCheck.ok && coverCheck.url) {
+          const img = document.createElement("img");
+          img.width = 640;
+          img.height = 400;
+          img.loading = idx < 2 ? "eager" : "lazy";
+          img.src = coverCheck.url;
+          img.alt = post.title;
+          img.addEventListener("error", () => { img.src = placeholderThumbSvg((idx % 3) + 1); }, { once: true });
+          card.appendChild(img);
+        }
+
+        const body = document.createElement("div");
+        body.className = "journal-card-body";
+        const dateEl = document.createElement("div");
+        dateEl.className = "journal-date";
+        dateEl.textContent = post.published_at ? new Date(post.published_at).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) : "";
+
+        const titleEl = document.createElement("h2");
+        titleEl.className = "journal-card-title";
+        titleEl.textContent = post.title;
+
+        body.append(dateEl, titleEl);
+        if (post.excerpt) {
+          const ex = document.createElement("p");
+          ex.className = "journal-excerpt";
+          ex.textContent = post.excerpt;
+          body.appendChild(ex);
+        }
+
+        card.appendChild(body);
+        listEl.appendChild(card);
+      });
+    }
+  </script>
+</body>
+</html>

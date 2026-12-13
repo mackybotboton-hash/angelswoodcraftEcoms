@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Visit Us — Angels Woodcraft</title>
+  <meta name="description" content="Visit Angels Woodcraft in Bretania, San Agustin, Surigao del Sur for hand-carved Philippine ironwood (magkuno) crafts.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Visit Us — Angels Woodcraft">
+  <meta property="og:description" content="Visit Angels Woodcraft in Bretania, San Agustin, Surigao del Sur for hand-carved Philippine ironwood (magkuno) crafts.">
+  <meta property="og:image" content="/assets/og-default.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Visit Us — Angels Woodcraft">
+  <meta name="twitter:description" content="Visit Angels Woodcraft in Bretania, San Agustin, Surigao del Sur for hand-carved Philippine ironwood (magkuno) crafts.">
+  <meta name="twitter:image" content="/assets/og-default.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/shared/site.css">
+</head>
+<body class="site-page">
+  <header id="site-nav"></header>
+
+  <main class="editorial-wrap">
+    <span class="page-pill">Souvenir Store</span>
+    <h1 class="page-h1" id="contact-title">Visit Us</h1>
+    <img id="contact-cover" class="editorial-cover" width="760" height="400" alt="" hidden>
+    <article class="rich-body" id="contact-body"></article>
+    <section class="contact-facts" id="contact-facts" aria-label="Store details" hidden></section>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/products.js"></script>
+  <script type="module">
+    import { getPage, validateOptionalUrl } from "/data.js";
+    import { renderRichText } from "/richtext.js";
+    import { mountPageChrome, setPageMeta } from "/shared/chrome.js";
+
+    const navEl = document.getElementById("site-nav");
+    const footerEl = document.getElementById("site-footer");
+    const titleEl = document.getElementById("contact-title");
+    const coverEl = document.getElementById("contact-cover");
+    const bodyEl = document.getElementById("contact-body");
+    const factsEl = document.getElementById("contact-facts");
+
+    const [chrome, page] = await Promise.all([
+      mountPageChrome({ navEl, footerEl, currentPath: "/contact" }),
+      getPage("contact")
+    ]);
+
+    const settings = chrome.settings || {};
+    const brandName = settings.brand_name || "Angels Woodcraft";
+    const heading = (page && page.title) || "Visit Us";
+    const bodyText = (page && page.body) || "";
+
+    titleEl.textContent = heading;
+    const coverCheck = validateOptionalUrl(page && page.cover_url, { allowRelative: true });
+    if (coverCheck.ok && coverCheck.url) {
+      coverEl.src = coverCheck.url;
+      coverEl.alt = heading;
+      coverEl.hidden = false;
+    }
+
+    bodyEl.textContent = "";
+    bodyEl.appendChild(renderRichText(bodyText));
+
+    function addFact(label, valueNode) {
+      const row = document.createElement("div");
+      row.className = "fact-row";
+      const lbl = document.createElement("span");
+      lbl.className = "fact-label";
+      lbl.textContent = label;
+      const val = document.createElement("div");
+      val.className = "fact-value";
+      val.appendChild(valueNode);
+      row.append(lbl, val);
+      factsEl.appendChild(row);
+    }
+
+    if (settings.address && settings.address.trim()) {
+      addFact("Address", document.createTextNode(settings.address.trim()));
+    }
+    if (settings.hours && settings.hours.trim()) {
+      addFact("Hours", document.createTextNode(settings.hours.trim()));
+    }
+    if (settings.phone && settings.phone.trim()) {
+      const a = document.createElement("a");
+      a.href = `tel:${settings.phone.trim().replace(/[^\d+()-]/g, "")}`;
+      a.textContent = settings.phone.trim();
+      addFact("Phone", a);
+    }
+    if (settings.email && settings.email.trim()) {
+      const a = document.createElement("a");
+      a.href = `mailto:${settings.email.trim()}`;
+      a.textContent = settings.email.trim();
+      addFact("Email", a);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "fact-actions";
+    const fbCheck = validateOptionalUrl(settings.facebook_url);
+    if (fbCheck.ok && fbCheck.url) {
+      const fb = document.createElement("a");
+      fb.className = "btn-pill line";
+      fb.href = fbCheck.url;
+      fb.target = "_blank";
+      fb.rel = "noopener noreferrer";
+      fb.textContent = "Facebook";
+      actions.appendChild(fb);
+    }
+    const msgCheck = validateOptionalUrl(settings.messenger_url);
+    if (msgCheck.ok && msgCheck.url) {
+      const msg = document.createElement("a");
+      msg.className = "btn-pill line";
+      msg.href = msgCheck.url;
+      msg.target = "_blank";
+      msg.rel = "noopener noreferrer";
+      msg.textContent = "Messenger";
+      actions.appendChild(msg);
+    }
+    const mapCheck = validateOptionalUrl(settings.map_url);
+    if (mapCheck.ok && mapCheck.url) {
+      const mp = document.createElement("a");
+      mp.className = "btn-pill fill";
+      mp.href = mapCheck.url;
+      mp.target = "_blank";
+      mp.rel = "noopener noreferrer";
+      mp.textContent = "Open in Maps";
+      actions.appendChild(mp);
+    }
+
+    if (actions.children.length) factsEl.appendChild(actions);
+    if (factsEl.children.length) factsEl.hidden = false;
+
+    setPageMeta({
+      title: `${heading} — ${brandName}`,
+      description: settings.address
+        ? `Visit ${brandName} at ${settings.address}.`
+        : bodyText.replace(/\s+/g, " ").trim().slice(0, 150)
+    });
+  </script>
+</body>
+</html>

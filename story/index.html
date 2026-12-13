@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Our Story — Angels Woodcraft</title>
+  <meta name="description" content="The family workshop behind Angels Woodcraft and hand-carved Philippine ironwood (magkuno) crafts in Bretania, San Agustin.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Our Story — Angels Woodcraft">
+  <meta property="og:description" content="The family workshop behind Angels Woodcraft and hand-carved Philippine ironwood (magkuno) crafts in Bretania, San Agustin.">
+  <meta property="og:image" content="/assets/og-default.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Our Story — Angels Woodcraft">
+  <meta name="twitter:description" content="The family workshop behind Angels Woodcraft and hand-carved Philippine ironwood (magkuno) crafts in Bretania, San Agustin.">
+  <meta name="twitter:image" content="/assets/og-default.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/shared/site.css">
+</head>
+<body class="site-page">
+  <header id="site-nav"></header>
+
+  <main class="editorial-wrap" id="story-main">
+    <span class="page-pill">Bretania, San Agustin</span>
+    <h1 class="page-h1" id="story-title">Our Story</h1>
+    <img id="story-cover" class="editorial-cover" width="760" height="400" alt="" hidden>
+    <article class="rich-body" id="story-body"></article>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/products.js"></script>
+  <script type="module">
+    import { getPage, validateOptionalUrl } from "/data.js";
+    import { renderRichText } from "/richtext.js";
+    import { mountPageChrome, setPageMeta } from "/shared/chrome.js";
+
+    const navEl = document.getElementById("site-nav");
+    const footerEl = document.getElementById("site-footer");
+    const titleEl = document.getElementById("story-title");
+    const coverEl = document.getElementById("story-cover");
+    const bodyEl = document.getElementById("story-body");
+
+    const [chrome, page] = await Promise.all([
+      mountPageChrome({ navEl, footerEl, currentPath: "/story" }),
+      getPage("story")
+    ]);
+
+    const brandName = (chrome.settings && chrome.settings.brand_name) || "Angels Woodcraft";
+    const heading = (page && page.title) || "Our Story";
+    const bodyText = (page && page.body) || "";
+
+    titleEl.textContent = heading;
+    const coverCheck = validateOptionalUrl(page && page.cover_url, { allowRelative: true });
+    if (coverCheck.ok && coverCheck.url) {
+      coverEl.src = coverCheck.url;
+      coverEl.alt = heading;
+      coverEl.hidden = false;
+    }
+
+    bodyEl.textContent = "";
+    bodyEl.appendChild(renderRichText(bodyText));
+
+    setPageMeta({
+      title: `${heading} — ${brandName}`,
+      description: bodyText.replace(/\s+/g, " ").trim().slice(0, 150) || `${heading} — ${brandName}`
+    });
+  </script>
+</body>
+</html>

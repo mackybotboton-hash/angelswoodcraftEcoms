@@ -1,0 +1,355 @@
+import { getProducts, getCategories, getSettings, getNav, resolveNavHref, validateOptionalUrl } from "../data.js";
+import { mountSearchOverlay } from "./search.js";
+
+export function setPageMeta({ title, description } = {}) {
+  if (title) {
+    document.title = title;
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    if (ogTitle) ogTitle.setAttribute("content", title);
+    const twTitle = document.querySelector('meta[name="twitter:title"]');
+    if (twTitle) twTitle.setAttribute("content", title);
+  }
+  if (description) {
+    let descEl = document.querySelector('meta[name="description"]');
+    if (!descEl) {
+      descEl = document.createElement("meta");
+      descEl.setAttribute("name", "description");
+      document.head.appendChild(descEl);
+    }
+    descEl.setAttribute("content", description);
+    const ogDesc = document.querySelector('meta[property="og:description"]');
+    if (ogDesc) ogDesc.setAttribute("content", description);
+    const twDesc = document.querySelector('meta[name="twitter:description"]');
+    if (twDesc) twDesc.setAttribute("content", description);
+  }
+}
+
+function isCurrentRoute(href, currentPath) {
+  if (!href || href.startsWith("http")) return false;
+  const norm = (p) => (p === "/" ? "/" : p.replace(/\/+$/, ""));
+  const cur = norm(currentPath || window.location.pathname);
+  const tgt = norm(href);
+  if (tgt === "/") return cur === "/";
+  return cur === tgt || cur.startsWith(`${tgt}/`);
+}
+
+export function mountMobileNavSheet({ getNavFn = getNav, getSettingsFn = getSettings, currentPath, onOpenChange } = {}) {
+  const sheet = document.createElement("div");
+  sheet.className = "mobile-nav-sheet";
+  sheet.setAttribute("role", "dialog");
+  sheet.setAttribute("aria-modal", "true");
+  sheet.setAttribute("aria-label", "Mobile navigation");
+  sheet.setAttribute("aria-hidden", "true");
+  sheet.inert = true;
+
+  const head = document.createElement("div");
+  head.className = "mobile-nav-head";
+
+  const brand = document.createElement("span");
+  brand.className = "mobile-nav-brand";
+  brand.textContent = "Angels Woodcraft";
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "mobile-nav-close";
+  closeBtn.setAttribute("aria-label", "Close menu");
+  closeBtn.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>`;
+
+  head.append(brand, closeBtn);
+
+  const linksWrap = document.createElement("nav");
+  linksWrap.className = "mobile-nav-links";
+  linksWrap.setAttribute("aria-label", "Mobile primary");
+
+  const cta = document.createElement("a");
+  cta.className = "mobile-nav-cta";
+  cta.href = "/shop";
+  cta.textContent = "Where to Buy";
+
+  sheet.append(head, linksWrap, cta);
+  document.body.appendChild(sheet);
+
+  let openState = false;
+  let lastTrigger = null;
+  let prevDocOverflow = "";
+
+  async function syncContent() {
+    const [items, settings] = await Promise.all([getNavFn(), getSettingsFn()]);
+    if (settings && settings.brand_name) brand.textContent = settings.brand_name;
+
+    linksWrap.textContent = "";
+    for (const item of items) {
+      if (!item || item.visible === false) continue;
+      const href = resolveNavHref(item);
+      if (!href || href === "#") continue;
+      const a = document.createElement("a");
+      a.href = href;
+      a.textContent = String(item.label || "").trim();
+      if (href.startsWith("https://")) {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      } else if (isCurrentRoute(href, currentPath)) {
+        a.setAttribute("aria-current", "page");
+      }
+      a.addEventListener("click", () => close());
+      linksWrap.appendChild(a);
+    }
+  }
+
+  function open(triggerEl) {
+    if (openState) return;
+    openState = true;
+    lastTrigger = triggerEl || document.activeElement;
+    prevDocOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    sheet.inert = false;
+    sheet.setAttribute("aria-hidden", "false");
+    sheet.classList.add("is-open");
+    if (onOpenChange) onOpenChange(true);
+    syncContent();
+    closeBtn.focus({ preventScroll: true });
+  }
+
+  function close() {
+    if (!openState) return;
+    openState = false;
+    document.documentElement.style.overflow = prevDocOverflow;
+    sheet.classList.remove("is-open");
+    sheet.setAttribute("aria-hidden", "true");
+    sheet.inert = true;
+    if (onOpenChange) onOpenChange(false);
+    const t = lastTrigger;
+    lastTrigger = null;
+    if (t && typeof t.focus === "function") {
+      t.focus({ preventScroll: true });
+    }
+  }
+
+  closeBtn.addEventListener("click", close);
+  sheet.addEventListener("click", (e) => {
+    if (e.target === sheet) close();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (!openState) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key === "Tab") {
+      const focusables = [closeBtn, ...linksWrap.querySelectorAll("a"), cta];
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
+  syncContent();
+  return { open, close, isOpen: () => openState };
+}
+
+export async function mountPageChrome({ navEl, footerEl, currentPath, onWhereToBuy, onOverlayChange } = {}) {
+  const pathNow = currentPath || window.location.pathname;
+  let searchOverlay = null;
+  let mobileSheet = null;
+
+  const isAnyOpen = () => Boolean(
+    (searchOverlay && searchOverlay.isOpen()) ||
+    (mobileSheet && mobileSheet.isOpen())
+  );
+
+  searchOverlay = mountSearchOverlay({
+    getProducts,
+    getCategories,
+    isBlocked: () => mobileSheet && mobileSheet.isOpen(),
+    onOpenChange: (open) => {
+      if (onOverlayChange) onOverlayChange(open || isAnyOpen());
+    }
+  });
+
+  mobileSheet = mountMobileNavSheet({
+    getNavFn: getNav,
+    getSettingsFn: getSettings,
+    currentPath: pathNow,
+    onOpenChange: (open) => {
+      if (onOverlayChange) onOverlayChange(open || isAnyOpen());
+    }
+  });
+
+  const [settings, navItems] = await Promise.all([getSettings(), getNav()]);
+
+  if (navEl) {
+    navEl.className = "site-nav";
+    navEl.textContent = "";
+    const inner = document.createElement("div");
+    inner.className = "site-nav-inner";
+
+    const logo = document.createElement("a");
+    logo.className = "site-logo";
+    logo.href = "/";
+    const logoCheck = validateOptionalUrl(settings.logo_url, { allowRelative: true });
+    if (logoCheck.ok && logoCheck.url) {
+      const img = document.createElement("img");
+      img.src = logoCheck.url;
+      img.alt = settings.brand_name || "Angels Woodcraft";
+      logo.appendChild(img);
+    } else {
+      logo.textContent = settings.brand_name || "Angels Woodcraft";
+    }
+
+    const links = document.createElement("nav");
+    links.className = "site-nav-links";
+    links.setAttribute("aria-label", "Primary");
+    for (const item of navItems) {
+      if (!item || item.visible === false) continue;
+      const href = resolveNavHref(item);
+      if (!href || href === "#") continue;
+      const a = document.createElement("a");
+      a.href = href;
+      a.textContent = String(item.label || "").trim();
+      if (href.startsWith("https://")) {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      } else if (isCurrentRoute(href, pathNow)) {
+        a.setAttribute("aria-current", "page");
+      }
+      links.appendChild(a);
+    }
+
+    const right = document.createElement("div");
+    right.className = "site-nav-right";
+
+    const searchBtn = document.createElement("button");
+    searchBtn.type = "button";
+    searchBtn.className = "site-search-btn";
+    searchBtn.setAttribute("aria-label", "Search products");
+    searchBtn.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><line x1="16" y1="16" x2="21.5" y2="21.5"/></svg>`;
+    searchBtn.addEventListener("click", () => searchOverlay.open(searchBtn));
+
+    let ctaEl;
+    if (onWhereToBuy) {
+      ctaEl = document.createElement("button");
+      ctaEl.type = "button";
+      ctaEl.className = "site-cta";
+      ctaEl.textContent = "Where to Buy";
+      ctaEl.addEventListener("click", () => onWhereToBuy(ctaEl));
+    } else {
+      ctaEl = document.createElement("a");
+      ctaEl.className = "site-cta";
+      ctaEl.href = "/shop";
+      ctaEl.textContent = "Where to Buy";
+    }
+
+    const menuBtn = document.createElement("button");
+    menuBtn.type = "button";
+    menuBtn.className = "site-menu-btn";
+    menuBtn.setAttribute("aria-label", "Open menu");
+    menuBtn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>`;
+    menuBtn.addEventListener("click", () => mobileSheet.open(menuBtn));
+
+    right.append(searchBtn, ctaEl, menuBtn);
+    inner.append(logo, links, right);
+    navEl.appendChild(inner);
+  }
+
+  if (footerEl) {
+    footerEl.className = "site-footer";
+    footerEl.textContent = "";
+    const inner = document.createElement("div");
+    inner.className = "footer-inner";
+
+    const col1 = document.createElement("div");
+    col1.appendChild(Object.assign(document.createElement("div"), {
+      className: "footer-brand",
+      textContent: settings.brand_name || "Angels Woodcraft"
+    }));
+    if (settings.tagline) {
+      col1.appendChild(Object.assign(document.createElement("p"), {
+        className: "footer-tagline",
+        textContent: settings.tagline
+      }));
+    }
+    if (settings.address) {
+      col1.appendChild(Object.assign(document.createElement("p"), {
+        className: "footer-address",
+        textContent: settings.address
+      }));
+    }
+
+    const col2 = document.createElement("div");
+    col2.appendChild(Object.assign(document.createElement("div"), {
+      className: "footer-heading",
+      textContent: "Explore"
+    }));
+    const quick = document.createElement("nav");
+    quick.className = "footer-links";
+    quick.setAttribute("aria-label", "Footer navigation");
+    for (const item of navItems) {
+      if (!item || item.visible === false) continue;
+      const href = resolveNavHref(item);
+      if (!href || href === "#") continue;
+      const a = document.createElement("a");
+      a.href = href;
+      a.textContent = String(item.label || "").trim();
+      if (href.startsWith("https://")) {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      }
+      quick.appendChild(a);
+    }
+    col2.appendChild(quick);
+
+    const col3 = document.createElement("div");
+    col3.appendChild(Object.assign(document.createElement("div"), {
+      className: "footer-heading",
+      textContent: "Connect"
+    }));
+    const socials = document.createElement("div");
+    socials.className = "footer-links";
+    const addSocial = (label, url) => {
+      const check = validateOptionalUrl(url);
+      if (!check.ok || !check.url) return;
+      const a = document.createElement("a");
+      a.href = check.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = label;
+      socials.appendChild(a);
+    };
+    addSocial("Facebook", settings.facebook_url);
+    addSocial("Messenger", settings.messenger_url);
+    addSocial("View Map", settings.map_url);
+    if (settings.phone) {
+      const tel = document.createElement("a");
+      tel.href = `tel:${settings.phone.replace(/[^\d+()-]/g, "")}`;
+      tel.textContent = settings.phone;
+      socials.appendChild(tel);
+    }
+    if (settings.email) {
+      const mail = document.createElement("a");
+      mail.href = `mailto:${settings.email.trim()}`;
+      mail.textContent = settings.email.trim();
+      socials.appendChild(mail);
+    }
+    col3.appendChild(socials);
+
+    inner.append(col1, col2, col3);
+    footerEl.appendChild(inner);
+
+    if (settings.affiliate_note) {
+      const bottom = document.createElement("div");
+      bottom.className = "footer-bottom";
+      bottom.textContent = settings.affiliate_note;
+      footerEl.appendChild(bottom);
+    }
+  }
+
+  return { settings, navItems, searchOverlay, mobileSheet };
+}

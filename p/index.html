@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Angels Woodcraft</title>
+  <meta name="description" content="Hand-carved Philippine ironwood (magkuno) crafts from Angels Woodcraft.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Angels Woodcraft">
+  <meta property="og:description" content="Hand-carved Philippine ironwood (magkuno) crafts from Angels Woodcraft.">
+  <meta property="og:image" content="/assets/og-default.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Angels Woodcraft">
+  <meta name="twitter:description" content="Hand-carved Philippine ironwood (magkuno) crafts from Angels Woodcraft.">
+  <meta name="twitter:image" content="/assets/og-default.png">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/shared/site.css">
+</head>
+<body class="site-page">
+  <header id="site-nav"></header>
+
+  <main class="editorial-wrap" id="custom-main">
+    <div class="empty-state">Loading page...</div>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="/products.js"></script>
+  <script type="module">
+    import { getPage, validateOptionalUrl } from "/data.js";
+    import { renderRichText } from "/richtext.js";
+    import { mountPageChrome, setPageMeta } from "/shared/chrome.js";
+
+    const navEl = document.getElementById("site-nav");
+    const footerEl = document.getElementById("site-footer");
+    const mainEl = document.getElementById("custom-main");
+
+    function extractSlug() {
+      const qs = new URLSearchParams(window.location.search).get("slug");
+      if (qs) return decodeURIComponent(qs).trim();
+      const m = window.location.pathname.match(/^\/p\/([^/]+)\/?$/);
+      return m ? decodeURIComponent(m[1]).trim() : "";
+    }
+
+    const slug = extractSlug();
+    const [chrome, page] = await Promise.all([
+      mountPageChrome({ navEl, footerEl, currentPath: `/p/${slug}` }),
+      slug ? getPage(slug, { includeDrafts: false }) : Promise.resolve(null)
+    ]);
+
+    const brandName = (chrome.settings && chrome.settings.brand_name) || "Angels Woodcraft";
+    mainEl.textContent = "";
+
+    if (!page || page.published === false) {
+      setPageMeta({ title: `Page Not Found — ${brandName}`, description: "Page not found." });
+      const box = document.createElement("div");
+      box.className = "empty-state";
+      const h1 = document.createElement("h1");
+      h1.className = "page-h1";
+      h1.textContent = "Page Not Found";
+      const p = document.createElement("p");
+      p.className = "page-lead";
+      p.style.margin = "14px auto 0";
+      p.textContent = "This page is unavailable or still a draft.";
+      const link = document.createElement("a");
+      link.className = "btn-pill fill";
+      link.href = "/shop";
+      link.style.marginTop = "20px";
+      link.textContent = "Browse Shop";
+      box.append(h1, p, link);
+      mainEl.appendChild(box);
+    } else {
+      const h1 = document.createElement("h1");
+      h1.className = "page-h1";
+      h1.textContent = page.title || page.slug;
+      mainEl.appendChild(h1);
+
+      const coverCheck = validateOptionalUrl(page.cover_url, { allowRelative: true });
+      if (coverCheck.ok && coverCheck.url) {
+        const img = document.createElement("img");
+        img.className = "editorial-cover";
+        img.width = 760;
+        img.height = 400;
+        img.src = coverCheck.url;
+        img.alt = page.title || page.slug;
+        img.style.marginTop = "24px";
+        mainEl.appendChild(img);
+      }
+
+      const body = document.createElement("article");
+      body.className = "rich-body";
+      body.appendChild(renderRichText(page.body || ""));
+      mainEl.appendChild(body);
+
+      setPageMeta({
+        title: `${page.title || page.slug} — ${brandName}`,
+        description: String(page.body || "").replace(/\s+/g, " ").trim().slice(0, 150) || `${page.title} — ${brandName}`
+      });
+    }
+  </script>
+</body>
+</html>

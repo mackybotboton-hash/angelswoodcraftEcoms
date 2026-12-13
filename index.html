@@ -40,8 +40,8 @@
       height: 100vh;
       height: 100svh;
       overflow: hidden;
-      background: var(--stage, #1a0f08);
-      color: var(--navInk, #ffffff);
+      background: var(--stage, #24130a);
+      color: var(--navInk, #faf6ee);
       --u: 1px;
       --ox: 0px;
       --oy: 0px;
@@ -436,10 +436,14 @@
     .logo {
       position: absolute;
       left: calc(112 * var(--nu));
-      top: calc(25 * var(--nu));
+      top: calc(17 * var(--nu));
+      height: calc(44 * var(--nu));
+      display: inline-flex;
+      align-items: center;
+      gap: calc(12 * var(--nu));
       font-family: 'Newsreader', Georgia, serif;
       font-weight: 600;
-      font-size: calc(31.6 * var(--nu));
+      font-size: calc(28 * var(--nu));
       letter-spacing: -0.01em;
       line-height: 1.1;
       color: inherit;
@@ -447,11 +451,19 @@
       white-space: nowrap;
     }
 
-    .logo img {
-      height: calc(34 * var(--nu));
+    .logo .brand-mark {
+      width: calc(44 * var(--nu));
+      height: calc(44 * var(--nu));
+    }
+
+    .logo .brand-mark--original {
       width: auto;
-      display: block;
-      object-fit: contain;
+      max-width: calc(96 * var(--nu));
+      height: calc(44 * var(--nu));
+    }
+
+    .logo .brand-name {
+      font-size: calc(28 * var(--nu));
     }
 
     .nav-links {
@@ -514,10 +526,10 @@
       height: calc(33 * var(--nu));
       padding: 0 calc(12 * var(--nu));
       border-radius: 999px;
-      background: #cd9f6e;
-      color: #16100a;
+      background: var(--brand-amber, #d98a22);
+      color: var(--brand-ink, #2a160b);
       font-family: 'Inter', system-ui, sans-serif;
-      font-weight: 500;
+      font-weight: 600;
       font-size: calc(14.4 * var(--nu));
       text-decoration: none;
       white-space: nowrap;
@@ -611,11 +623,22 @@
       left: 16px;
       top: 50%;
       transform: translateY(-50%);
-      font-size: max(22px, calc(31.6 * var(--nu)));
+      height: auto;
+      gap: 9px;
     }
 
-    .hero.sm .logo img {
-      height: 26px;
+    .hero.sm .logo .brand-mark {
+      width: 34px;
+      height: 34px;
+    }
+
+    .hero.sm .logo .brand-mark--original {
+      width: auto;
+      height: 34px;
+    }
+
+    .hero.sm .logo .brand-name {
+      font-size: max(18px, calc(26 * var(--nu)));
     }
 
     .hero.sm .nav-links {
@@ -1083,15 +1106,15 @@
             "Made for the table that gathers everyone."
           ],
           colors: {
-            stage: "#1a0f08",
-            ink: "#f3e6d8",
-            muted: "#cdbba6",
-            pill: "#d9a86c",
-            fill: "#d0a473",
-            fillInk: "#15100a",
-            line: "#cf9e61",
-            lineInk: "#ffffff",
-            navInk: "#ffffff"
+            stage: "#24130a",
+            ink: "#faf6ee",
+            muted: "#d8c6b3",
+            pill: "#e6a64a",
+            fill: "#d98a22",
+            fillInk: "#2a160b",
+            line: "#d98a22",
+            lineInk: "#faf6ee",
+            navInk: "#faf6ee"
           }
         },
         {
@@ -1107,15 +1130,15 @@
             "Dense, strong and made to last."
           ],
           colors: {
-            stage: "#d9cfc1",
-            ink: "#1b110b",
-            muted: "#4a3b30",
-            pill: "#8a5d28",
-            fill: "#cf9e61",
-            fillInk: "#15100a",
-            line: "#1b110b",
-            lineInk: "#1b110b",
-            navInk: "#1b110b"
+            stage: "#ded3c4",
+            ink: "#2a160b",
+            muted: "#5b4636",
+            pill: "#9a5a12",
+            fill: "#d98a22",
+            fillInk: "#2a160b",
+            line: "#3b2012",
+            lineInk: "#3b2012",
+            navInk: "#2a160b"
           }
         },
         {
@@ -1132,14 +1155,14 @@
           ],
           colors: {
             stage: "#0e0f0d",
-            ink: "#f1e7da",
-            muted: "#c8baa7",
-            pill: "#d9a86c",
-            fill: "#d0a473",
-            fillInk: "#15100a",
-            line: "#cf9e61",
-            lineInk: "#ffffff",
-            navInk: "#ffffff"
+            ink: "#faf6ee",
+            muted: "#cfc2b2",
+            pill: "#e6a64a",
+            fill: "#d98a22",
+            fillInk: "#2a160b",
+            line: "#e6a64a",
+            lineInk: "#faf6ee",
+            navInk: "#faf6ee"
           }
         }
       ];
@@ -1223,7 +1246,18 @@
       const THEME_PALETTES = {
         walnut: SLIDES[0].colors,
         linen: SLIDES[1].colors,
-        charcoal: SLIDES[2].colors
+        charcoal: SLIDES[2].colors,
+        cream: {
+          stage: "#f6efe3",
+          ink: "#3b2012",
+          muted: "#5b4636",
+          pill: "#9a5a12",
+          fill: "#d98a22",
+          fillInk: "#2a160b",
+          line: "#3b2012",
+          lineInk: "#3b2012",
+          navInk: "#3b2012"
+        }
       };
 
       const MARKETPLACES = [
@@ -1506,19 +1540,14 @@
         const brandName = typeof settings.brand_name === "string" && settings.brand_name.trim()
           ? settings.brand_name.trim()
           : BRAND;
-        const logoUrl = typeof settings.logo_url === "string" ? settings.logo_url.trim() : "";
-        const safeLogoUrl = (/^https:\/\//i.test(logoUrl) || (logoUrl.startsWith("/") && !logoUrl.startsWith("//")))
-          ? logoUrl
-          : "";
 
-        logoEl.textContent = "";
-        if (safeLogoUrl) {
-          const img = document.createElement("img");
-          img.src = safeLogoUrl;
-          img.alt = brandName;
-          logoEl.appendChild(img);
+        if (typeof dataLayer?.renderBrandLockup === "function") {
+          dataLayer.renderBrandLockup(logoEl, settings, { sizePx: 44 });
         } else {
           logoEl.textContent = brandName;
+        }
+        if (typeof dataLayer?.applyBrandHead === "function") {
+          dataLayer.applyBrandHead(settings);
         }
         if (typeof dataLayer?.setPageMeta === "function") {
           dataLayer.setPageMeta({
@@ -2426,7 +2455,7 @@
   <script type="module">
     import { getProducts, getCategories, getSettings, getNav, trackMarketplaceClick } from "./data.js";
     import { mountSearchOverlay } from "./shared/search.js";
-    import { mountMobileNavSheet, setPageMeta } from "./shared/chrome.js";
+    import { mountMobileNavSheet, setPageMeta, renderBrandLockup, applyBrandHead } from "./shared/chrome.js";
 
     let searchOverlay = null;
     let mobileSheet = null;
@@ -2457,6 +2486,8 @@
         getNav,
         trackMarketplaceClick,
         setPageMeta,
+        renderBrandLockup,
+        applyBrandHead,
         openSearch: (btn) => searchOverlay.open(btn),
         openMobileNav: (btn) => mobileSheet.open(btn)
       });

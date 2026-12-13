@@ -1,6 +1,113 @@
 import { getProducts, getCategories, getSettings, getNav, resolveNavHref, validateOptionalUrl } from "../data.js";
 import { mountSearchOverlay } from "./search.js";
 
+function getSafeBrandName(settings) {
+  return String(settings && settings.brand_name ? settings.brand_name : "Angels Woodcraft").trim() || "Angels Woodcraft";
+}
+
+function buildFallbackSvgFavicon(brandName) {
+  const match = String(brandName || "A").match(/[A-Za-z0-9]/);
+  const letter = (match ? match[0] : "A").toUpperCase();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#3b2012"/><circle cx="32" cy="32" r="22" fill="none" stroke="#d98a22" stroke-width="2.5"/><text x="32" y="42" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="30" fill="#d98a22">${letter}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+function upsertHeadLink(rel) {
+  let el = document.querySelector(`link[rel="${rel}"]`);
+  if (!el) {
+    el = document.createElement("link");
+    el.setAttribute("rel", rel);
+    document.head.appendChild(el);
+  }
+  return el;
+}
+
+let ogProbePromise = null;
+function hasDefaultOgAsset() {
+  if (ogProbePromise) return ogProbePromise;
+  if (typeof fetch !== "function" || !window.location || !window.location.protocol.startsWith("http")) {
+    ogProbePromise = Promise.resolve(false);
+    return ogProbePromise;
+  }
+  ogProbePromise = fetch("/assets/og-default.png", { method: "HEAD" })
+    .then((res) => res.ok)
+    .catch(() => false);
+  return ogProbePromise;
+}
+
+export function applyBrandHead(settings) {
+  if (typeof document === "undefined") return;
+  const brandName = getSafeBrandName(settings);
+  const logoCheck = validateOptionalUrl(settings && settings.logo_url, { allowRelative: true });
+  const logoUrl = logoCheck.ok && logoCheck.url ? logoCheck.url : "";
+  const iconHref = logoUrl || buildFallbackSvgFavicon(brandName);
+
+  const iconEl = upsertHeadLink("icon");
+  iconEl.setAttribute("href", iconHref);
+  if (!logoUrl) {
+    iconEl.setAttribute("type", "image/svg+xml");
+  } else {
+    iconEl.removeAttribute("type");
+  }
+
+  const appleEl = upsertHeadLink("apple-touch-icon");
+  appleEl.setAttribute("href", iconHref);
+
+  if (logoUrl) {
+    hasDefaultOgAsset().then((exists) => {
+      if (exists) return;
+      const ogImg = document.querySelector('meta[property="og:image"]');
+      if (ogImg && (!ogImg.content || ogImg.content.endsWith("/assets/og-default.png"))) {
+        ogImg.setAttribute("content", logoUrl);
+      }
+      const twImg = document.querySelector('meta[name="twitter:image"]');
+      if (twImg && (!twImg.content || twImg.content.endsWith("/assets/og-default.png"))) {
+        twImg.setAttribute("content", logoUrl);
+      }
+    });
+  }
+}
+
+export function renderBrandLockup(container, settings, { sizePx = 44 } = {}) {
+  if (!container) return;
+  const brandName = getSafeBrandName(settings);
+  const shape = settings && settings.logo_shape === "original" ? "original" : "circle";
+  const showText = !settings || settings.show_brand_text !== false;
+  const logoCheck = validateOptionalUrl(settings && settings.logo_url, { allowRelative: true });
+  const logoUrl = logoCheck.ok && logoCheck.url ? logoCheck.url : "";
+
+  container.classList.add("brand-lockup");
+  container.textContent = "";
+
+  const nameSpan = document.createElement("span");
+  nameSpan.className = "brand-name";
+  nameSpan.textContent = brandName;
+
+  if (logoUrl) {
+    const mark = document.createElement("span");
+    mark.className = `brand-mark brand-mark--${shape}`;
+
+    const img = document.createElement("img");
+    img.src = logoUrl;
+    img.alt = "";
+    img.decoding = "async";
+    img.width = sizePx;
+    img.height = sizePx;
+    img.addEventListener("error", () => {
+      mark.remove();
+      nameSpan.classList.remove("sr-only");
+    });
+
+    mark.appendChild(img);
+    container.appendChild(mark);
+    if (!showText) {
+      nameSpan.classList.add("sr-only");
+    }
+  }
+
+  container.appendChild(nameSpan);
+}
+
 export function setPageMeta({ title, description } = {}) {
   if (title) {
     document.title = title;
@@ -46,7 +153,7 @@ export function mountMobileNavSheet({ getNavFn = getNav, getSettingsFn = getSett
   head.className = "mobile-nav-head";
 
   const brand = document.createElement("span");
-  brand.className = "mobile-nav-brand";
+  brand.className = "mobile-nav-brand brand-lockup";
   brand.textContent = "Angels Woodcraft";
 
   const closeBtn = document.createElement("button");
@@ -75,7 +182,7 @@ export function mountMobileNavSheet({ getNavFn = getNav, getSettingsFn = getSett
 
   async function syncContent() {
     const [items, settings] = await Promise.all([getNavFn(), getSettingsFn()]);
-    if (settings && settings.brand_name) brand.textContent = settings.brand_name;
+    renderBrandLockup(brand, settings, { sizePx: 34 });
 
     linksWrap.textContent = "";
     for (const item of items) {
@@ -184,6 +291,7 @@ export async function mountPageChrome({ navEl, footerEl, currentPath, onWhereToB
   });
 
   const [settings, navItems] = await Promise.all([getSettings(), getNav()]);
+  applyBrandHead(settings);
 
   if (navEl) {
     navEl.className = "site-nav";
@@ -194,15 +302,7 @@ export async function mountPageChrome({ navEl, footerEl, currentPath, onWhereToB
     const logo = document.createElement("a");
     logo.className = "site-logo";
     logo.href = "/";
-    const logoCheck = validateOptionalUrl(settings.logo_url, { allowRelative: true });
-    if (logoCheck.ok && logoCheck.url) {
-      const img = document.createElement("img");
-      img.src = logoCheck.url;
-      img.alt = settings.brand_name || "Angels Woodcraft";
-      logo.appendChild(img);
-    } else {
-      logo.textContent = settings.brand_name || "Angels Woodcraft";
-    }
+    renderBrandLockup(logo, settings, { sizePx: 44 });
 
     const links = document.createElement("nav");
     links.className = "site-nav-links";
@@ -266,10 +366,10 @@ export async function mountPageChrome({ navEl, footerEl, currentPath, onWhereToB
     inner.className = "footer-inner";
 
     const col1 = document.createElement("div");
-    col1.appendChild(Object.assign(document.createElement("div"), {
-      className: "footer-brand",
-      textContent: settings.brand_name || "Angels Woodcraft"
-    }));
+    const footerBrand = document.createElement("div");
+    footerBrand.className = "footer-brand";
+    renderBrandLockup(footerBrand, settings, { sizePx: 40 });
+    col1.appendChild(footerBrand);
     if (settings.tagline) {
       col1.appendChild(Object.assign(document.createElement("p"), {
         className: "footer-tagline",

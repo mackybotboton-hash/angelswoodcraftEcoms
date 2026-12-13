@@ -1,5 +1,6 @@
 import { isSupabaseConfigured } from "../supabase-config.js";
 import { renderRichText, sanitizeHref } from "../richtext.js";
+import { renderBrandLockup, applyBrandHead } from "../shared/chrome.js";
 import {
   HERO_THEMES,
   BUILTIN_PAGE_SLUGS,
@@ -1115,14 +1116,18 @@ function renderNavTab() {
 function renderSettingsTab() {
   const panel = panels.settings;
   panel.textContent = "";
-  const draft = { ...state.settings };
+  const draft = {
+    ...state.settings,
+    logo_shape: state.settings?.logo_shape === "original" ? "original" : "circle",
+    show_brand_text: state.settings?.show_brand_text !== false
+  };
 
   const head = el("div", { class: "panel-head" });
   head.appendChild(el("h1", { class: "panel-title" }, "Brand & Contact"));
   panel.appendChild(head);
 
   const fields = [
-    { key: "brand_name", label: "Brand name (text logo)", type: "text" },
+    { key: "brand_name", label: "Brand name", type: "text" },
     { key: "tagline", label: "Tagline", type: "text" },
     { key: "address", label: "Store address", type: "text" },
     { key: "hours", label: "Opening hours", type: "text" },
@@ -1133,6 +1138,8 @@ function renderSettingsTab() {
     { key: "map_url", label: "Google Maps URL (https://)", type: "url" }
   ];
 
+  let refreshLogoPreviews = () => {};
+
   const grid = el("div", { class: "grid-2" });
   for (const f of fields) {
     const wrap = el("div", { class: "field" });
@@ -1142,6 +1149,7 @@ function renderSettingsTab() {
     inp.addEventListener("input", () => {
       draft[f.key] = inp.value;
       setDirty(true);
+      if (f.key === "brand_name") refreshLogoPreviews();
     });
     wrap.appendChild(inp);
     grid.appendChild(wrap);
@@ -1156,25 +1164,78 @@ function renderSettingsTab() {
   affField.appendChild(affInp);
   panel.appendChild(affField);
 
-  /* Optional Logo Upload */
+  /* Logo Manager & Header Lockup Preview */
   const logoBox = el("div", { class: "section-box" });
-  logoBox.appendChild(el("div", { class: "section-label" }, "Optional Logo Image (Leave empty to use Newsreader text logo)"));
+  logoBox.appendChild(el("div", { class: "section-label" }, "Logo & Header Lockup"));
+  logoBox.appendChild(el("p", { class: "hint", style: "margin-bottom:12px;" }, "Square image, at least 512px; a transparent PNG works best."));
+
   const logoRow = el("div", { class: "image-preview-row" });
-  const logoPrev = el("img", { class: "cutout-preview", alt: "Logo preview", hidden: !draft.logo_url });
-  if (draft.logo_url) logoPrev.src = draft.logo_url;
   const logoFile = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
   const upLogoBtn = el("button", { type: "button", class: "btn line sm-btn" }, draft.logo_url ? "Replace logo" : "Upload logo");
-  const rmLogoBtn = el("button", { type: "button", class: "btn danger sm-btn", hidden: !draft.logo_url }, "Use text logo");
+  const rmLogoBtn = el("button", { type: "button", class: "btn danger sm-btn", hidden: !draft.logo_url }, "Remove logo");
   const logoMsg = el("p", { class: "msg muted", "aria-live": "polite" });
+
+  const logoOpts = el("div", { class: "grid-2", style: "margin-top:12px;" });
+  const shapeField = el("div", { class: "field", style: "margin-top:0;" });
+  shapeField.appendChild(el("label", { for: "set-logo_shape" }, "Logo shape"));
+  const shapeSelect = el("select", { class: "select", id: "set-logo_shape" });
+  for (const [val, label] of [["circle", "Circle crop"], ["original", "Original"]]) {
+    const opt = el("option", { value: val }, label);
+    if (draft.logo_shape === val) opt.selected = true;
+    shapeSelect.appendChild(opt);
+  }
+  shapeSelect.addEventListener("change", () => {
+    draft.logo_shape = shapeSelect.value === "original" ? "original" : "circle";
+    setDirty(true);
+    refreshLogoPreviews();
+  });
+  shapeField.appendChild(shapeSelect);
+
+  const showTextWrap = el("div", { class: "field", style: "margin-top:0; display:flex; align-items:flex-end;" });
+  const showTextLbl = el("label", { class: "switch-row", style: "width:100%; min-height:46px;" });
+  const showTextChk = el("input", { type: "checkbox", id: "set-show_brand_text", checked: draft.show_brand_text });
+  showTextChk.addEventListener("change", () => {
+    draft.show_brand_text = showTextChk.checked;
+    setDirty(true);
+    refreshLogoPreviews();
+  });
+  showTextLbl.appendChild(showTextChk);
+  showTextLbl.appendChild(document.createTextNode("Show brand name next to the logo"));
+  showTextWrap.appendChild(showTextLbl);
+
+  logoOpts.appendChild(shapeField);
+  logoOpts.appendChild(showTextWrap);
+
+  const previewGrid = el("div", { class: "logo-preview-grid" });
+  const previewSlots = [
+    { bg: "dark", title: "Dark brown header" },
+    { bg: "amber", title: "Amber accent" },
+    { bg: "cream", title: "Cream background" }
+  ].map(({ bg, title }) => {
+    const swatch = el("div", { class: "logo-swatch", "data-bg": bg });
+    swatch.appendChild(el("span", { class: "logo-swatch-label" }, title));
+    const slot = el("div", { class: "brand-lockup" });
+    swatch.appendChild(slot);
+    previewGrid.appendChild(swatch);
+    return slot;
+  });
+
+  refreshLogoPreviews = () => {
+    for (const slot of previewSlots) {
+      renderBrandLockup(slot, draft, { sizePx: 40 });
+    }
+  };
 
   upLogoBtn.addEventListener("click", () => logoFile.click());
   rmLogoBtn.addEventListener("click", () => {
     if (draft.logo_url) deleteSiteImageByUrl(draft.logo_url);
     draft.logo_url = "";
-    logoPrev.hidden = true;
     rmLogoBtn.hidden = true;
     upLogoBtn.textContent = "Upload logo";
+    logoMsg.className = "msg muted";
+    logoMsg.textContent = "Logo removed (click Save settings to publish).";
     setDirty(true);
+    refreshLogoPreviews();
   });
 
   logoFile.addEventListener("change", async () => {
@@ -1187,17 +1248,17 @@ function renderSettingsTab() {
       const { publicUrl } = await uploadSiteImage(file, {
         folder: "brand",
         preservePng: true,
+        maxSide: 512,
         onProgress: (txt) => { logoMsg.textContent = txt; }
       });
       if (old) deleteSiteImageByUrl(old);
       draft.logo_url = publicUrl;
-      logoPrev.src = publicUrl;
-      logoPrev.hidden = false;
       rmLogoBtn.hidden = false;
       upLogoBtn.textContent = "Replace logo";
       logoMsg.className = "msg ok";
       logoMsg.textContent = "Logo uploaded (click Save settings to publish).";
       setDirty(true);
+      refreshLogoPreviews();
     } catch (err) {
       logoMsg.className = "msg error";
       logoMsg.textContent = friendlyError(err);
@@ -1206,13 +1267,15 @@ function renderSettingsTab() {
     }
   });
 
-  logoRow.appendChild(logoPrev);
   logoRow.appendChild(upLogoBtn);
   logoRow.appendChild(rmLogoBtn);
   logoRow.appendChild(logoFile);
   logoBox.appendChild(logoRow);
+  logoBox.appendChild(logoOpts);
+  logoBox.appendChild(previewGrid);
   logoBox.appendChild(logoMsg);
   panel.appendChild(logoBox);
+  refreshLogoPreviews();
 
   const footer = el("div", { class: "footer-bar" });
   const status = el("p", { class: "msg", "aria-live": "polite", style: "margin:0;" });
@@ -1235,7 +1298,8 @@ function renderSettingsTab() {
     status.textContent = "Saving settings...";
     try {
       state.settings = await saveSettings(draft);
-      adminLogo.textContent = state.settings.brand_name || "Angels Woodcraft";
+      renderBrandLockup(adminLogo, state.settings, { sizePx: 38 });
+      applyBrandHead(state.settings);
       setDirty(false);
       status.className = "msg ok";
       status.textContent = "Settings saved.";
@@ -2063,7 +2127,8 @@ async function loadAllAdminData() {
     state.selectedPageSlug = pages[0].slug;
   }
 
-  adminLogo.textContent = (settings && settings.brand_name) || "Angels Woodcraft";
+  renderBrandLockup(adminLogo, settings, { sizePx: 38 });
+  applyBrandHead(settings);
   renderActiveTab();
 }
 
@@ -2089,6 +2154,11 @@ async function boot() {
     loginSubmit.disabled = true;
     return;
   }
+
+  getSettings().then((s) => {
+    renderBrandLockup(adminLogo, s, { sizePx: 38 });
+    applyBrandHead(s);
+  }).catch(() => {});
 
   const supabase = await getSupabase();
   const { data: sessionData } = await supabase.auth.getSession();

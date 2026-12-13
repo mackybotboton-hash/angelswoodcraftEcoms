@@ -13,37 +13,48 @@ export const ALLOWED_DOMAINS = [
 
 export const HERO_THEMES = {
   walnut: {
-    stage: "#1a0f08",
-    ink: "#f3e6d8",
-    muted: "#cdbba6",
-    pill: "#d9a86c",
-    fill: "#d0a473",
-    fillInk: "#15100a",
-    line: "#cf9e61",
-    lineInk: "#ffffff",
-    navInk: "#ffffff"
+    stage: "#24130a",
+    ink: "#faf6ee",
+    muted: "#d8c6b3",
+    pill: "#e6a64a",
+    fill: "#d98a22",
+    fillInk: "#2a160b",
+    line: "#d98a22",
+    lineInk: "#faf6ee",
+    navInk: "#faf6ee"
   },
   linen: {
-    stage: "#d9cfc1",
-    ink: "#1b110b",
-    muted: "#4a3b30",
-    pill: "#8a5d28",
-    fill: "#cf9e61",
-    fillInk: "#15100a",
-    line: "#1b110b",
-    lineInk: "#1b110b",
-    navInk: "#1b110b"
+    stage: "#ded3c4",
+    ink: "#2a160b",
+    muted: "#5b4636",
+    pill: "#9a5a12",
+    fill: "#d98a22",
+    fillInk: "#2a160b",
+    line: "#3b2012",
+    lineInk: "#3b2012",
+    navInk: "#2a160b"
   },
   charcoal: {
     stage: "#0e0f0d",
-    ink: "#f1e7da",
-    muted: "#c8baa7",
-    pill: "#d9a86c",
-    fill: "#d0a473",
-    fillInk: "#15100a",
-    line: "#cf9e61",
-    lineInk: "#ffffff",
-    navInk: "#ffffff"
+    ink: "#faf6ee",
+    muted: "#cfc2b2",
+    pill: "#e6a64a",
+    fill: "#d98a22",
+    fillInk: "#2a160b",
+    line: "#e6a64a",
+    lineInk: "#faf6ee",
+    navInk: "#faf6ee"
+  },
+  cream: {
+    stage: "#f6efe3",
+    ink: "#3b2012",
+    muted: "#5b4636",
+    pill: "#9a5a12",
+    fill: "#d98a22",
+    fillInk: "#2a160b",
+    line: "#3b2012",
+    lineInk: "#3b2012",
+    navInk: "#3b2012"
   }
 };
 
@@ -68,6 +79,8 @@ const DEFAULT_SETTINGS = {
   brand_name: "Angels Woodcraft",
   tagline: "Hand-Carved Philippine Ironwood (Magkuno)",
   logo_url: "",
+  logo_shape: "circle",
+  show_brand_text: true,
   address: "Bretania, San Agustin, Surigao del Sur",
   hours: "",
   phone: "",
@@ -689,11 +702,16 @@ export async function saveSettings(settings) {
     if (!res.ok) throw new Error(`${field}: ${res.error}`);
   }
 
+  const logoShape = settings.logo_shape === "original" ? "original" : "circle";
+  const showBrandText = settings.show_brand_text !== false;
+
   const payload = {
     id: 1,
     brand_name: brandName,
     tagline: String(settings.tagline || "").trim(),
     logo_url: String(settings.logo_url || "").trim(),
+    logo_shape: logoShape,
+    show_brand_text: showBrandText,
     address: String(settings.address || "").trim(),
     hours: String(settings.hours || "").trim(),
     phone: String(settings.phone || "").trim(),
@@ -1231,12 +1249,12 @@ function randomToken() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export async function uploadSiteImage(file, { folder = "products/misc", preservePng = false, onProgress } = {}) {
+export async function uploadSiteImage(file, { folder = "products/misc", preservePng = false, maxSide = 1600, webpQuality = 0.85, onProgress } = {}) {
   const supabase = await getSupabase();
   if (!supabase) throw new Error("Supabase is not configured.");
 
   if (onProgress) onProgress("Resizing image...");
-  const processed = await processImageFile(file, { preservePng });
+  const processed = await processImageFile(file, { preservePng, maxSide, webpQuality });
   const cleanFolder = String(folder || "products/misc").replace(/^\/+|\/+$/g, "");
   const path = `${cleanFolder}/${randomToken()}.${processed.ext}`;
 

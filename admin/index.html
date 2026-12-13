@@ -5,30 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex">
   <title>Angels Woodcraft — Owner Center</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/shared/site.css">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg: #0e0f0d;
-      --surface: #1a120c;
-      --surface-2: rgba(255, 245, 232, 0.04);
-      --border: rgba(207, 158, 97, 0.24);
-      --border-strong: rgba(207, 158, 97, 0.5);
-      --ink: #f3e6d8;
-      --muted: #cdbba6;
-      --accent: #cf9e61;
-      --accent-ink: #15100a;
+      --bg: #1e1008;
+      --surface: var(--brand-dark, #3b2012);
+      --surface-2: rgba(250, 246, 238, 0.05);
+      --border: rgba(230, 166, 74, 0.28);
+      --border-strong: rgba(230, 166, 74, 0.55);
+      --ink: var(--brand-cream, #faf6ee);
+      --muted: #decbb6;
+      --accent: var(--brand-amber, #d98a22);
+      --accent-ink: var(--brand-ink, #2a160b);
       --ok: #7bc47f;
-      --warn: #e5b869;
+      --warn: var(--brand-amber-light, #e6a64a);
       --err: #e57373;
     }
 
     html, body {
       min-height: 100%;
-      background: radial-gradient(ellipse 90% 55% at 50% 0%, #24160d 0%, var(--bg) 68%);
+      background: radial-gradient(ellipse 90% 55% at 50% 0%, var(--brand-brown, #5a3219) 0%, var(--bg) 68%);
       color: var(--ink);
       font-family: 'Inter', system-ui, sans-serif;
       -webkit-font-smoothing: antialiased;
@@ -49,19 +51,19 @@
       max-width: 1180px;
       margin: 0 auto;
       padding: 18px 20px 14px;
-      border-bottom: 1px solid rgba(207, 158, 97, 0.16);
+      border-bottom: 1px solid rgba(230, 166, 74, 0.22);
     }
 
-    .brand-group { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    .brand-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
     .logo {
-      font-family: 'Newsreader', Georgia, serif;
-      font-weight: 600;
-      font-size: 26px;
-      letter-spacing: -0.01em;
       color: var(--ink);
       text-decoration: none;
     }
+
+    .logo .brand-mark { width: 38px; height: 38px; }
+    .logo .brand-mark--original { width: auto; height: 38px; }
+    .logo .brand-name { font-size: 24px; }
 
     .badge {
       display: inline-flex;
@@ -500,9 +502,43 @@
       gap: 4px;
     }
 
+    .logo-preview-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .logo-swatch {
+      padding: 16px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: flex-start;
+    }
+
+    .logo-swatch[data-bg="dark"] { background: var(--brand-dark, #3b2012); color: var(--brand-cream, #faf6ee); }
+    .logo-swatch[data-bg="amber"] { background: var(--brand-amber, #d98a22); color: var(--brand-ink, #2a160b); }
+    .logo-swatch[data-bg="cream"] { background: var(--brand-cream, #faf6ee); color: var(--brand-ink, #2a160b); }
+
+    .logo-swatch-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.78;
+    }
+
+    .logo-swatch .brand-mark { width: 40px; height: 40px; }
+    .logo-swatch .brand-mark--original { width: auto; height: 40px; }
+    .logo-swatch .brand-name { font-size: 22px; }
+
     @media (max-width: 900px) {
       .products-layout { grid-template-columns: 1fr; }
       .grid-2 { grid-template-columns: 1fr; }
+      .logo-preview-grid { grid-template-columns: 1fr; }
     }
 
     @media (max-width: 640px) {

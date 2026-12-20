@@ -11,602 +11,106 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62.5..125,100..900&family=Inter:wght@100..900&family=Newsreader:opsz,wght@6..72,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/shared/site.css">
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    :root {
-      --bg: #1e1008;
-      --surface: var(--brand-dark, #3b2012);
-      --surface-2: rgba(250, 246, 238, 0.05);
-      --border: rgba(230, 166, 74, 0.28);
-      --border-strong: rgba(230, 166, 74, 0.55);
-      --ink: var(--brand-cream, #faf6ee);
-      --muted: #decbb6;
-      --accent: var(--brand-amber, #d98a22);
-      --accent-ink: var(--brand-ink, #2a160b);
-      --ok: #7bc47f;
-      --warn: var(--brand-amber-light, #e6a64a);
-      --err: #e57373;
-    }
-
-    html, body {
-      min-height: 100%;
-      background: radial-gradient(ellipse 90% 55% at 50% 0%, var(--brand-brown, #5a3219) 0%, var(--bg) 68%);
-      color: var(--ink);
-      font-family: 'Inter', system-ui, sans-serif;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-    }
-
-    a, button, input, select, textarea { font: inherit; }
-
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-
-    [hidden] { display: none !important; }
-
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      max-width: 1180px;
-      margin: 0 auto;
-      padding: 18px 20px 14px;
-      border-bottom: 1px solid rgba(230, 166, 74, 0.22);
-    }
-
-    .brand-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-
-    .logo {
-      color: var(--ink);
-      text-decoration: none;
-    }
-
-    .logo .brand-mark { width: 38px; height: 38px; }
-    .logo .brand-mark--original { width: auto; height: 38px; }
-    .logo .brand-name { font-size: 24px; }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      min-height: 26px;
-      padding: 0 11px;
-      border-radius: 999px;
-      border: 1px solid var(--accent);
-      color: var(--accent);
-      font-family: 'Archivo', sans-serif;
-      font-weight: 760;
-      font-stretch: 115%;
-      font-size: 11px;
-      letter-spacing: 0.13em;
-      text-transform: uppercase;
-    }
-
-    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 44px;
-      padding: 0 18px;
-      border-radius: 999px;
-      font-weight: 550;
-      font-size: 14px;
-      text-decoration: none;
-      cursor: pointer;
-      border: 1.5px solid transparent;
-      background: transparent;
-      color: var(--ink);
-      transition: transform 0.22s cubic-bezier(.2, .7, .2, 1), background-color 0.22s ease, border-color 0.22s ease, opacity 0.22s ease;
-    }
-
-    .btn:hover:not(:disabled) { transform: translateY(-1px); }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn.fill { background: var(--accent); color: var(--accent-ink); }
-    .btn.line { border-color: var(--border-strong); color: var(--ink); }
-    .btn.line:hover:not(:disabled) { background: rgba(207, 158, 97, 0.12); border-color: var(--accent); }
-    .btn.danger { border-color: rgba(229, 115, 115, 0.55); color: #f6a6a6; }
-    .btn.danger:hover:not(:disabled) { background: rgba(229, 115, 115, 0.14); border-color: var(--err); }
-    .btn.sm-btn { min-height: 44px; padding: 0 14px; font-size: 13px; }
-
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 72px; }
-
-    .config-banner {
-      margin-bottom: 24px;
-      padding: 16px 20px;
-      border-radius: 16px;
-      border: 1px solid rgba(229, 184, 105, 0.45);
-      background: rgba(229, 184, 105, 0.1);
-      color: #f6dcb0;
-      font-size: 14px;
-      line-height: 1.55;
-    }
-
-    .config-banner code { background: rgba(0, 0, 0, 0.35); padding: 2px 6px; border-radius: 6px; font-size: 13px; }
-
-    /* Login */
-    .login-shell {
-      max-width: 440px;
-      margin: 48px auto 0;
-      padding: 32px 28px;
-      border-radius: 24px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
-    }
-
-    .page-title {
-      font-family: 'Archivo', sans-serif;
-      font-weight: 900;
-      font-stretch: 112%;
-      font-size: clamp(24px, 3.6vw, 34px);
-      line-height: 1.04;
-      letter-spacing: -0.005em;
-      text-transform: uppercase;
-      color: var(--ink);
-    }
-
-    .page-sub { margin-top: 8px; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
-    .field { margin-top: 16px; }
-    .field label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
-
-    .input, .select, .textarea {
-      width: 100%;
-      min-height: 46px;
-      padding: 10px 14px;
-      border-radius: 12px;
-      border: 1.5px solid var(--border);
-      background: rgba(14, 15, 13, 0.85);
-      color: var(--ink);
-      font-size: 14.5px;
-      transition: border-color 0.2s ease, background-color 0.2s ease;
-    }
-
-    .textarea { min-height: 112px; resize: vertical; line-height: 1.5; }
-    .input:focus, .select:focus, .textarea:focus { border-color: var(--accent); background: rgba(14, 15, 13, 0.96); }
-    .input::placeholder, .textarea::placeholder { color: rgba(205, 187, 166, 0.45); }
-
-    .login-submit { width: 100%; margin-top: 22px; }
-    .msg { margin-top: 10px; font-size: 13.5px; line-height: 1.45; min-height: 1.2em; }
-    .msg.error { color: var(--err); }
-    .msg.warn { color: var(--warn); }
-    .msg.ok { color: var(--ok); }
-    .msg.muted { color: var(--muted); }
-
-    /* Tabs */
-    .tabs {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 24px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid rgba(207, 158, 97, 0.16);
-    }
-
-    .tab-btn {
-      min-height: 44px;
-      padding: 0 18px;
-      border-radius: 999px;
-      border: 1.5px solid var(--border);
-      background: var(--surface-2);
-      color: var(--muted);
-      font-weight: 550;
-      font-size: 14px;
-      cursor: pointer;
-      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-    }
-
-    .tab-btn[aria-selected="true"] {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: var(--accent-ink);
-    }
-
-    .tab-btn:hover:not([aria-selected="true"]) {
-      border-color: var(--accent);
-      color: var(--ink);
-    }
-
-    .panel {
-      padding: 24px;
-      border-radius: 22px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
-    }
-
-    .panel-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      flex-wrap: wrap;
-      margin-bottom: 18px;
-    }
-
-    .panel-title {
-      font-family: 'Archivo', sans-serif;
-      font-weight: 900;
-      font-stretch: 112%;
-      font-size: 22px;
-      text-transform: uppercase;
-      letter-spacing: -0.005em;
-    }
-
-    /* Products master-detail */
-    .products-layout {
-      display: grid;
-      grid-template-columns: 330px 1fr;
-      gap: 20px;
-      align-items: start;
-    }
-
-    .prod-toolbar { display: flex; gap: 10px; margin-bottom: 12px; }
-    .prod-list { display: flex; flex-direction: column; gap: 10px; }
-
-    .prod-item {
-      display: grid;
-      grid-template-columns: 56px 1fr;
-      gap: 12px;
-      align-items: center;
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 16px;
-      border: 1.5px solid var(--border);
-      background: var(--surface-2);
-      color: var(--ink);
-      text-align: left;
-      cursor: pointer;
-      min-height: 72px;
-      transition: border-color 0.2s ease, background-color 0.2s ease;
-    }
-
-    .prod-item.is-selected {
-      border-color: var(--accent);
-      background: rgba(207, 158, 97, 0.14);
-    }
-
-    .prod-item-thumb {
-      width: 56px;
-      height: 56px;
-      border-radius: 10px;
-      background: rgba(14, 15, 13, 0.8);
-      object-fit: contain;
-      padding: 4px;
-    }
-
-    .prod-item-name { font-weight: 600; font-size: 14.5px; line-height: 1.25; }
-    .prod-item-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
-
-    .chip {
-      display: inline-flex;
-      align-items: center;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      border: 1px solid rgba(207, 158, 97, 0.26);
-      color: var(--muted);
-    }
-
-    .chip.featured { border-color: var(--accent); color: var(--accent); }
-    .chip.draft { border-color: rgba(229, 115, 115, 0.5); color: #f6a6a6; }
-
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    .section-box {
-      margin-top: 20px;
-      padding: 18px;
-      border-radius: 16px;
-      background: var(--surface-2);
-      border: 1px solid rgba(207, 158, 97, 0.16);
-    }
-
-    .section-label {
-      font-family: 'Archivo', sans-serif;
-      font-weight: 760;
-      font-stretch: 112%;
-      font-size: 13px;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--accent);
-      margin-bottom: 12px;
-    }
-
-    .switch-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-height: 44px;
-      cursor: pointer;
-    }
-
-    .switch-row input[type="checkbox"] {
-      width: 20px;
-      height: 20px;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-
-    .image-preview-row {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-
-    .cutout-preview {
-      width: 132px;
-      height: 96px;
-      border-radius: 12px;
-      background: radial-gradient(ellipse at center, rgba(207, 158, 97, 0.16) 0%, rgba(14, 15, 13, 0.9) 75%);
-      border: 1px solid var(--border);
-      object-fit: contain;
-      padding: 6px;
-    }
-
-    .gallery-grid {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      margin-top: 12px;
-    }
-
-    .gallery-row {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 8px 12px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: rgba(14, 15, 13, 0.65);
-    }
-
-    .gallery-thumb {
-      width: 64px;
-      height: 48px;
-      object-fit: cover;
-      border-radius: 8px;
-      background: #111;
-    }
-
-    .link-row-controls { display: flex; align-items: stretch; gap: 10px; }
-    .link-row-controls .input { flex: 1; min-width: 0; }
-
-    .stats-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-    .stat-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      min-height: 28px;
-      padding: 0 10px;
-      border-radius: 999px;
-      background: rgba(14, 15, 13, 0.6);
-      border: 1px solid rgba(207, 158, 97, 0.22);
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .stat-chip strong { color: var(--accent); }
-
-    .footer-bar {
-      margin-top: 22px;
-      padding-top: 16px;
-      border-top: 1px solid rgba(207, 158, 97, 0.16);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .row-item {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      padding: 12px 14px;
-      border-radius: 14px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      margin-bottom: 10px;
-    }
-
-    .row-item .input { flex: 1; min-width: 180px; }
-
-    .nav-preview {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 24px;
-      flex-wrap: wrap;
-      padding: 14px 18px;
-      border-radius: 14px;
-      background: #0e0f0d;
-      border: 1px solid var(--border);
-      margin-bottom: 18px;
-      font-size: 13.5px;
-      color: var(--ink);
-    }
-
-    .confirm-box {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .rt-wrap { margin-top: 8px; }
-
-    .rt-toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-
-    .rt-inline-bar {
-      padding: 12px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: rgba(14, 15, 13, 0.72);
-      margin-bottom: 10px;
-    }
-
-    .rt-preview {
-      min-height: 180px;
-      padding: 16px 18px;
-      border-radius: 12px;
-      border: 1.5px solid var(--border);
-      background: rgba(14, 15, 13, 0.85);
-      color: var(--ink);
-      line-height: 1.6;
-      font-size: 14.5px;
-    }
-
-    .rt-preview h1, .rt-preview h2, .rt-preview h3 {
-      font-family: 'Archivo', sans-serif;
-      font-weight: 900;
-      font-stretch: 112%;
-      text-transform: uppercase;
-      margin: 14px 0 8px;
-      line-height: 1.1;
-    }
-    .rt-preview h1:first-child, .rt-preview h2:first-child, .rt-preview h3:first-child { margin-top: 0; }
-    .rt-preview h1 { font-size: 24px; }
-    .rt-preview h2 { font-size: 20px; }
-    .rt-preview h3 { font-size: 17px; }
-    .rt-preview p { margin: 8px 0; color: var(--muted); }
-    .rt-preview ul, .rt-preview ol { margin: 8px 0 8px 22px; color: var(--muted); }
-    .rt-preview li { margin: 4px 0; }
-    .rt-preview blockquote {
-      margin: 10px 0;
-      padding: 6px 14px;
-      border-left: 3px solid var(--accent);
-      background: rgba(207, 158, 97, 0.08);
-    }
-    .rt-preview hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
-    .rt-preview a { color: var(--accent); text-decoration: underline; }
-    .rt-preview img { border-radius: 10px; margin: 10px 0; display: block; }
-
-    .cover-preview {
-      width: 160px;
-      height: 100px;
-      border-radius: 12px;
-      object-fit: cover;
-      border: 1px solid var(--border);
-      background: rgba(14, 15, 13, 0.9);
-    }
-
-    .lock-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .logo-preview-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
-      margin-top: 14px;
-    }
-
-    .logo-swatch {
-      padding: 16px;
-      border-radius: 16px;
-      border: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      align-items: flex-start;
-    }
-
-    .logo-swatch[data-bg="dark"] { background: var(--brand-dark, #3b2012); color: var(--brand-cream, #faf6ee); }
-    .logo-swatch[data-bg="amber"] { background: var(--brand-amber, #d98a22); color: var(--brand-ink, #2a160b); }
-    .logo-swatch[data-bg="cream"] { background: var(--brand-cream, #faf6ee); color: var(--brand-ink, #2a160b); }
-
-    .logo-swatch-label {
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      opacity: 0.78;
-    }
-
-    .logo-swatch .brand-mark { width: 40px; height: 40px; }
-    .logo-swatch .brand-mark--original { width: auto; height: 40px; }
-    .logo-swatch .brand-name { font-size: 22px; }
-
-    @media (max-width: 900px) {
-      .products-layout { grid-template-columns: 1fr; }
-      .grid-2 { grid-template-columns: 1fr; }
-      .logo-preview-grid { grid-template-columns: 1fr; }
-    }
-
-    @media (max-width: 640px) {
-      .link-row-controls { flex-direction: column; }
-      .panel { padding: 18px; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .btn, .input, .select, .textarea, .tab-btn, .prod-item { transition: none !important; }
-    }
-  </style>
+  <link rel="stylesheet" href="/admin/admin.css">
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand-group">
-      <a href="/" class="logo" id="admin-logo">Angels Woodcraft</a>
-      <span class="badge">Owner Center</span>
-    </div>
-    <div class="top-actions">
-      <a href="/" class="btn line">View site</a>
-      <button type="button" class="btn line" id="logout-btn" hidden>Log out</button>
-    </div>
-  </header>
+<body class="admin-body">
+  <div class="offline-banner" id="offline-banner" role="status" aria-live="polite" hidden>
+    You are offline. Changes cannot be saved until you reconnect.
+  </div>
 
-  <main class="wrap">
-    <div class="config-banner" id="config-banner" hidden>
-      Supabase is not configured yet. Paste your Project URL and anon key into
-      <code>supabase-config.js</code> and run <code>supabase/schema.sql</code> plus
-      <code>supabase/migrations/002_content.sql</code> in the Supabase SQL Editor before signing in.
-    </div>
+  <div class="config-banner" id="config-banner" hidden>
+    Supabase is not configured yet. Paste your Project URL and anon key into
+    <code>supabase-config.js</code> and run the SQL migrations in <code>supabase/</code> before signing in.
+  </div>
 
-    <section class="login-shell" id="login-view" hidden>
-      <h1 class="page-title">Owner Sign In</h1>
-      <p class="page-sub">Sign in with your owner email and password to manage products, navigation, and store details.</p>
+  <section class="login-splash" id="login-view" hidden aria-label="Owner Sign In">
+    <div class="login-card">
+      <div class="login-brand-wrap">
+        <a href="/" class="brand-lockup login-brand" id="login-brand">Angels Woodcraft</a>
+        <span class="owner-pill">Owner Center</span>
+      </div>
+      <h1 class="login-title">Welcome back</h1>
+      <p class="login-sub">Sign in with your owner account to manage crafts, links, pages, and store details.</p>
 
       <form id="login-form" novalidate>
         <div class="field">
           <label for="login-email">Email</label>
-          <input class="input" id="login-email" name="email" type="email" autocomplete="email" required>
+          <input class="input" id="login-email" name="email" type="email" autocomplete="email" inputmode="email" required>
         </div>
         <div class="field">
           <label for="login-password">Password</label>
           <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" required>
         </div>
         <p class="msg error" id="login-error" role="alert" aria-live="assertive"></p>
-        <button type="submit" class="btn fill login-submit" id="login-submit">Sign In</button>
+        <button type="submit" class="btn fill full login-submit" id="login-submit">Sign In</button>
       </form>
-    </section>
 
-    <section id="dashboard-view" hidden>
-      <div class="tabs" role="tablist" aria-label="Owner Center sections" id="admin-tabs">
-        <button type="button" class="tab-btn" role="tab" id="tab-products" data-tab="products" aria-selected="true" aria-controls="panel-products">Products</button>
-        <button type="button" class="tab-btn" role="tab" id="tab-categories" data-tab="categories" aria-selected="false" aria-controls="panel-categories">Categories</button>
-        <button type="button" class="tab-btn" role="tab" id="tab-nav" data-tab="nav" aria-selected="false" aria-controls="panel-nav">Nav bar</button>
-        <button type="button" class="tab-btn" role="tab" id="tab-settings" data-tab="settings" aria-selected="false" aria-controls="panel-settings">Brand &amp; Contact</button>
-        <button type="button" class="tab-btn" role="tab" id="tab-pages" data-tab="pages" aria-selected="false" aria-controls="panel-pages">Pages</button>
-        <button type="button" class="tab-btn" role="tab" id="tab-journal" data-tab="journal" aria-selected="false" aria-controls="panel-journal">Journal</button>
+      <a href="/" class="login-back-link">View live site</a>
+    </div>
+  </section>
+
+  <div class="app-shell" id="app-shell" hidden>
+    <nav class="app-nav" id="app-nav" aria-label="Owner Center navigation">
+      <div class="sidebar-brand">
+        <a href="#/home" class="brand-lockup" id="sidebar-brand">Angels Woodcraft</a>
+        <span class="owner-pill">Seller App</span>
       </div>
+      <div class="app-nav-list">
+        <a href="#/home" class="nav-item" data-nav="home">
+          <span class="nav-item-icon" data-icon="home" aria-hidden="true"></span>
+          <span class="nav-item-label">Home</span>
+        </a>
+        <a href="#/products" class="nav-item" data-nav="products">
+          <span class="nav-item-icon" data-icon="products" aria-hidden="true"></span>
+          <span class="nav-item-label">Products</span>
+          <span class="nav-badge" id="nav-drafts-badge" hidden>0</span>
+        </a>
+        <a href="#/content" class="nav-item" data-nav="content">
+          <span class="nav-item-icon" data-icon="content" aria-hidden="true"></span>
+          <span class="nav-item-label">Content</span>
+        </a>
+        <a href="#/brand" class="nav-item" data-nav="brand">
+          <span class="nav-item-icon" data-icon="brand" aria-hidden="true"></span>
+          <span class="nav-item-label">Brand</span>
+        </a>
+        <a href="#/me" class="nav-item" data-nav="me">
+          <span class="nav-item-icon" data-icon="me" aria-hidden="true"></span>
+          <span class="nav-item-label">Me</span>
+        </a>
+      </div>
+    </nav>
 
-      <section class="panel" id="panel-products" role="tabpanel" aria-labelledby="tab-products"></section>
-      <section class="panel" id="panel-categories" role="tabpanel" aria-labelledby="tab-categories" hidden></section>
-      <section class="panel" id="panel-nav" role="tabpanel" aria-labelledby="tab-nav" hidden></section>
-      <section class="panel" id="panel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden></section>
-      <section class="panel" id="panel-pages" role="tabpanel" aria-labelledby="tab-pages" hidden></section>
-      <section class="panel" id="panel-journal" role="tabpanel" aria-labelledby="tab-journal" hidden></section>
-    </section>
-  </main>
+    <div class="app-viewport">
+      <header class="app-topbar" id="app-topbar" hidden>
+        <button type="button" class="icon-btn" id="topbar-back" aria-label="Go back"></button>
+        <div class="topbar-center">
+          <h1 class="topbar-title" id="topbar-title" tabindex="-1"></h1>
+          <span class="status-chip" id="topbar-status" hidden></span>
+        </div>
+        <div class="topbar-action" id="topbar-action"></div>
+      </header>
+
+      <main class="app-screen" id="app-screen"></main>
+
+      <div class="editor-bar" id="editor-bar" hidden></div>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop" id="sheet-root" role="dialog" aria-modal="true" aria-hidden="true" hidden>
+    <div class="sheet-panel" id="sheet-panel" role="document">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <div>
+          <h2 class="sheet-title" id="sheet-title"></h2>
+          <p class="sheet-sub" id="sheet-sub" hidden></p>
+        </div>
+        <button type="button" class="icon-btn sheet-close" id="sheet-close" aria-label="Close dialog"></button>
+      </div>
+      <div class="sheet-body" id="sheet-body"></div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-root" aria-live="polite" aria-atomic="true"></div>
 
   <script src="/products.js"></script>
   <script type="module" src="/admin/admin.js"></script>

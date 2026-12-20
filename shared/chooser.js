@@ -25,6 +25,7 @@ export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange 
   chooserEl.setAttribute("aria-describedby", "shared-chooser-subtitle");
   chooserEl.setAttribute("aria-hidden", "true");
   chooserEl.inert = true;
+  chooserEl.hidden = true;
 
   const panel = document.createElement("div");
   panel.className = "chooser-panel";
@@ -61,6 +62,7 @@ export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange 
 
   let openState = false;
   let lastTrigger = null;
+  let prevDocOverflow = "";
 
   function renderVisitFooter(settings) {
     const addr = (settings && settings.address) || "Bretania, San Agustin";
@@ -110,7 +112,8 @@ export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange 
       lbl.className = "mp-label";
       lbl.textContent = mp.label;
       const ext = document.createElement("span");
-      ext.innerHTML = `<svg class="mp-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>`;
+      ext.className = "mp-ext-wrap";
+      ext.innerHTML = `<svg class="mp-ext" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>`;
 
       a.append(mark, lbl, ext);
       a.addEventListener("click", () => {
@@ -135,8 +138,12 @@ export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange 
 
     openState = true;
     lastTrigger = triggerEl || document.activeElement;
+    prevDocOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    chooserEl.hidden = false;
     chooserEl.inert = false;
     chooserEl.setAttribute("aria-hidden", "false");
+    void chooserEl.offsetWidth;
     chooserEl.classList.add("is-open");
     if (onOpenChange) onOpenChange(true);
 
@@ -149,9 +156,11 @@ export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange 
   function close() {
     if (!openState) return;
     openState = false;
+    document.documentElement.style.overflow = prevDocOverflow;
     chooserEl.classList.remove("is-open");
     chooserEl.setAttribute("aria-hidden", "true");
     chooserEl.inert = true;
+    chooserEl.hidden = true;
     if (onOpenChange) onOpenChange(false);
     const t = lastTrigger;
     lastTrigger = null;

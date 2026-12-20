@@ -817,16 +817,8 @@
       .arrow,
       .nav-links a,
       .nav-search,
-      .nav-cta,
-      .chooser,
-      .chooser-panel,
-      .mp-btn,
-      .chooser-close {
+      .nav-cta {
         transition: none !important;
-      }
-
-      .chooser-panel {
-        transform: none !important;
       }
 
       .slide.is-animating .product-stage,
@@ -865,238 +857,6 @@
       filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.28));
       user-select: none;
       -webkit-user-drag: none;
-    }
-
-    .chooser {
-      position: fixed;
-      inset: 0;
-      z-index: 30;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      background: rgba(8, 6, 4, 0.62);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-      transition: opacity 0.35s cubic-bezier(.2, .7, .2, 1), visibility 0.35s cubic-bezier(.2, .7, .2, 1);
-    }
-
-    .chooser.is-open {
-      opacity: 1;
-      visibility: visible;
-      pointer-events: auto;
-    }
-
-    .chooser-panel {
-      position: relative;
-      width: 100%;
-      max-width: 440px;
-      padding: 34px 28px 28px;
-      border-radius: 24px;
-      background: rgba(22, 16, 11, 0.88);
-      backdrop-filter: blur(22px) saturate(130%);
-      -webkit-backdrop-filter: blur(22px) saturate(130%);
-      border: 1px solid rgba(207, 158, 97, 0.28);
-      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
-      color: #f3e6d8;
-      transform: scale(0.94) translateY(8px);
-      opacity: 0;
-      transition: transform 0.35s cubic-bezier(.2, .7, .2, 1), opacity 0.35s cubic-bezier(.2, .7, .2, 1);
-    }
-
-    .chooser.is-open .chooser-panel {
-      transform: scale(1) translateY(0);
-      opacity: 1;
-    }
-
-    .chooser-close {
-      position: absolute;
-      top: 16px;
-      right: 16px;
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      border: 1px solid rgba(207, 158, 97, 0.28);
-      background: rgba(255, 245, 232, 0.06);
-      color: #f3e6d8;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: background-color 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
-    }
-
-    .chooser-close:hover {
-      background: rgba(207, 158, 97, 0.18);
-      border-color: #cf9e61;
-      transform: scale(1.04);
-    }
-
-    .chooser-close:focus-visible,
-    .mp-btn:focus-visible {
-      outline: 2px solid #cf9e61;
-      outline-offset: 2px;
-    }
-
-    .chooser-title {
-      padding-right: 40px;
-      font-family: 'Archivo', sans-serif;
-      font-weight: 900;
-      font-stretch: 112%;
-      font-size: 26px;
-      line-height: 1.04;
-      letter-spacing: -0.005em;
-      text-transform: uppercase;
-      color: #f3e6d8;
-    }
-
-    .chooser-subtitle {
-      margin-top: 8px;
-      font-family: 'Inter', system-ui, sans-serif;
-      font-size: 14.5px;
-      line-height: 1.45;
-      color: #cdbba6;
-    }
-
-    .chooser-subtitle strong {
-      color: #cf9e61;
-      font-weight: 600;
-    }
-
-    .mp-list {
-      margin-top: 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .mp-btn {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      width: 100%;
-      min-height: 54px;
-      padding: 12px 20px;
-      border-radius: 999px;
-      border: 1.5px solid rgba(207, 158, 97, 0.36);
-      background: rgba(255, 245, 232, 0.06);
-      color: #f3e6d8;
-      font-family: 'Inter', system-ui, sans-serif;
-      font-weight: 550;
-      font-size: 15px;
-      text-decoration: none;
-      cursor: pointer;
-      transition: transform 0.28s cubic-bezier(.2, .7, .2, 1), background-color 0.28s ease, border-color 0.28s ease;
-    }
-
-    .mp-btn:hover {
-      background: rgba(207, 158, 97, 0.16);
-      border-color: #cf9e61;
-      transform: translateY(-1px);
-    }
-
-    .mp-mark {
-      width: 24px;
-      height: 24px;
-      flex: 0 0 24px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      color: #cf9e61;
-    }
-
-    .mp-label {
-      flex: 1;
-      text-align: left;
-    }
-
-    .mp-ext {
-      width: 16px;
-      height: 16px;
-      flex: 0 0 16px;
-      opacity: 0.72;
-      color: #cf9e61;
-    }
-
-    .chooser.sm {
-      align-items: flex-end;
-      padding: 0;
-    }
-
-    .chooser.sm .chooser-panel {
-      max-width: 100%;
-      border-radius: 24px 24px 0 0;
-      border-bottom: none;
-      padding: 24px 20px calc(24px + env(safe-area-inset-bottom, 0px));
-      transform: translateY(28px);
-    }
-
-    .chooser.sm.is-open .chooser-panel {
-      transform: translateY(0);
-    }
-
-    .chooser.sm .chooser-panel::before {
-      content: "";
-      display: block;
-      width: 40px;
-      height: 4px;
-      border-radius: 999px;
-      background: rgba(243, 230, 216, 0.26);
-      margin: -8px auto 16px;
-    }
-
-    .chooser.sm .chooser-close {
-      width: 44px;
-      height: 44px;
-      top: 14px;
-      right: 14px;
-    }
-
-    .chooser.sm .mp-btn {
-      min-height: 52px;
-    }
-
-    @media (max-width: 820px), (orientation: portrait) {
-      .chooser {
-        align-items: flex-end;
-        padding: 0;
-      }
-
-      .chooser-panel {
-        max-width: 100%;
-        border-radius: 24px 24px 0 0;
-        border-bottom: none;
-        padding: 24px 20px calc(24px + env(safe-area-inset-bottom, 0px));
-        transform: translateY(28px);
-      }
-
-      .chooser.is-open .chooser-panel {
-        transform: translateY(0);
-      }
-
-      .chooser-panel::before {
-        content: "";
-        display: block;
-        width: 40px;
-        height: 4px;
-        border-radius: 999px;
-        background: rgba(243, 230, 216, 0.26);
-        margin: -8px auto 16px;
-      }
-
-      .chooser-close {
-        width: 44px;
-        height: 44px;
-        top: 14px;
-        right: 14px;
-      }
-
-      .mp-btn {
-        min-height: 52px;
-      }
     }
   </style>
 </head>
@@ -1148,7 +908,7 @@
     <div id="dashes" role="tablist" aria-label="Product slides"></div>
   </main>
 
-  <div class="chooser" id="chooser" role="dialog" aria-modal="true" aria-labelledby="chooser-title" aria-describedby="chooser-subtitle" aria-hidden="true" inert>
+  <div class="chooser" id="chooser" role="dialog" aria-modal="true" aria-labelledby="chooser-title" aria-describedby="chooser-subtitle" aria-hidden="true" inert hidden>
     <div class="chooser-panel" role="document">
       <button type="button" class="chooser-close" id="chooser-close" aria-label="Close marketplace chooser">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
@@ -2245,7 +2005,7 @@
           a.innerHTML = `
             <span class="mp-mark">${mp.icon}</span>
             <span class="mp-label">${mp.label}</span>
-            <svg class="mp-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg class="mp-ext" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M7 17L17 7"/><path d="M9 7h8v8"/>
             </svg>
           `;
@@ -2269,8 +2029,10 @@
         stopAutoplay();
         clearQueuedStep();
 
+        chooserEl.hidden = false;
         chooserEl.inert = false;
         chooserEl.setAttribute("aria-hidden", "false");
+        void chooserEl.offsetWidth;
         chooserEl.classList.add("is-open");
 
         const firstFocusable = chooserList.querySelector(".mp-btn") || chooserCloseBtn;
@@ -2286,6 +2048,7 @@
         chooserEl.classList.remove("is-open");
         chooserEl.setAttribute("aria-hidden", "true");
         chooserEl.inert = true;
+        chooserEl.hidden = true;
 
         const trigger = lastFocusTrigger;
         lastFocusTrigger = null;

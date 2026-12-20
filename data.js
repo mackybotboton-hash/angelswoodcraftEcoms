@@ -208,7 +208,9 @@ const DEFAULT_FALLBACK = [
 
 export const CACHE_TTL_MS = 60_000;
 export const FETCH_TIMEOUT_MS = 6000;
+const REST_RETRY_DELAY_MS = 400;
 const SESSION_PREFIX = "aw_cache_v1:";
+const PUB_CACHE_PREFIX = "aw_pub_v2:";
 
 let clientPromise = null;
 const productsCache = { public: null, drafts: null };
@@ -252,6 +254,14 @@ function notifyFallbackNotice() {
   });
 }
 
+function clearFallbackNotice() {
+  if (!fallbackNotified) return;
+  fallbackNotified = false;
+  fallbackListeners.forEach((cb) => {
+    try { cb(false); } catch {}
+  });
+}
+
 async function trackFetch(fn) {
   activeFetchCount += 1;
   if (activeFetchCount === 1) emitFetchActivity();
@@ -278,84 +288,268 @@ function withTimeout(promise, ms = FETCH_TIMEOUT_MS) {
   });
 }
 
-function readSessionEntry(key) {
+function sleep(ms) {
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    if (t && typeof t.unref === "function") t.unref();
+  });
+}
+
+function isMissingColumnError(err) {
+  if (!err) return false;
+  return err.code === "42703" || /column .* does not exist/i.test(String(err.message || ""));
+}
+
+async function restRequest(pathAndQuery, { method = "GET", body, timeoutMs = FETCH_TIMEOUT_MS, retries = 1, keepalive = false } = {}) {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, status: 0, error: { message: "Supabase not configured" } };
+  }
+  const baseUrl = String(SUPABASE_URL || "").replace(/\/+$/, "");
+  const url = `${baseUrl}/rest/v1/${pathAndQuery}`;
+  const headers = {
+    apikey: SUPABASE_ANON_KEY,
+    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    Accept: "application/json"
+  };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  let attempt = 0;
+  while (true) {
+    let controller = null;
+    let timer = null;
+    try {
+      const fetchOpts = { method, headers, keepalive: Boolean(keepalive) };
+      if (body !== undefined) {
+        fetchOpts.body = typeof body === "string" ? body : JSON.stringify(body);
+      }
+      if (typeof AbortController === "function") {
+        controller = new AbortController();
+        fetchOpts.signal = controller.signal;
+        timer = setTimeout(() => {
+          try { controller.abort(); } catch {}
+        }, timeoutMs);
+        if (timer && typeof timer.unref === "function") timer.unref();
+      }
+
+      const res = await withTimeout(fetch(url, fetchOpts), timeoutMs + 50);
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+
+      if (res.ok) {
+        if (res.status === 204) return { ok: true, status: 204, data: null };
+        const text = await res.text();
+        if (!text) return { ok: true, status: res.status, data: null };
+        return { ok: true, status: res.status, data: JSON.parse(text) };
+      }
+
+      let errPayload = null;
+      try {
+        errPayload = await res.json();
+      } catch {
+        errPayload = { message: `HTTP ${res.status}` };
+      }
+
+      // Retry transient server/rate-limit/timeout statuses once
+      const transient = res.status >= 500 || res.status === 408 || res.status === 429;
+      if (transient && attempt < retries) {
+        attempt += 1;
+        await sleep(REST_RETRY_DELAY_MS);
+        continue;
+      }
+
+      return {
+        ok: false,
+        status: res.status,
+        error: errPayload || { message: `HTTP ${res.status}` }
+      };
+    } catch (err) {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (attempt < retries) {
+        attempt += 1;
+        await sleep(REST_RETRY_DELAY_MS);
+        continue;
+      }
+      return {
+        ok: false,
+        status: 0,
+        error: { message: (err && err.message) || "Network request failed" }
+      };
+    }
+  }
+}
+
+export function dataSignature(value) {
   try {
-    if (typeof sessionStorage === "undefined") return null;
-    const raw = sessionStorage.getItem(`${SESSION_PREFIX}${key}`);
+    return JSON.stringify(value);
+  } catch {
+    return "";
+  }
+}
+
+export function hasLiveProductLinks(product) {
+  if (!product || !product.links) return false;
+  for (const key of MARKETPLACE_KEYS) {
+    const raw = typeof product.links[key] === "string" ? product.links[key].trim() : "";
+    if (raw && /^https:\/\//i.test(raw) && !/REPLACE_ME/i.test(raw)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function readLocalEntry(key) {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(`${PUB_CACHE_PREFIX}${key}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed.at !== "number") return null;
+    if (!parsed || typeof parsed.at !== "number" || parsed.data === undefined || parsed.data === null) {
+      return null;
+    }
     return parsed;
   } catch {
     return null;
   }
 }
 
-function writeSessionEntry(key, data) {
+function writeLocalEntry(key, data, { allowEmptyArray = false } = {}) {
   try {
-    if (typeof sessionStorage === "undefined") return;
-    sessionStorage.setItem(`${SESSION_PREFIX}${key}`, JSON.stringify({ data, at: Date.now() }));
+    if (typeof localStorage === "undefined") return;
+    if (data === null || data === undefined) return;
+    if (Array.isArray(data) && data.length === 0 && !allowEmptyArray) return;
+    localStorage.setItem(`${PUB_CACHE_PREFIX}${key}`, JSON.stringify({ data, at: Date.now() }));
   } catch {
-    // Ignore storage quota / disabled storage errors.
+    // Ignore storage quota / disabled storage errors in private or in-app WebViews.
+  }
+}
+
+function clearPublicCache(prefix = "") {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const fullPrefix = `${PUB_CACHE_PREFIX}${prefix}`;
+      const toRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(fullPrefix)) toRemove.push(k);
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      const fullPrefix = `${SESSION_PREFIX}${prefix}`;
+      const toRemove = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith(fullPrefix)) toRemove.push(k);
+      }
+      toRemove.forEach((k) => sessionStorage.removeItem(k));
+    }
+  } catch {
+    // Ignore storage errors.
   }
 }
 
 function clearSessionCache(prefix = "") {
-  try {
-    if (typeof sessionStorage === "undefined") return;
-    const fullPrefix = `${SESSION_PREFIX}${prefix}`;
-    const toRemove = [];
-    for (let i = 0; i < sessionStorage.length; i++) {
-      const k = sessionStorage.key(i);
-      if (k && k.startsWith(fullPrefix)) toRemove.push(k);
-    }
-    toRemove.forEach((k) => sessionStorage.removeItem(k));
-  } catch {
-    // Ignore storage errors.
-  }
+  clearPublicCache(prefix);
 }
 
 function isFresh(entry) {
   return Boolean(entry && (Date.now() - entry.at) < CACHE_TTL_MS);
 }
 
-function cachedPublicRead({ sessionKey, getMem, setMem, forceRefresh = false, fetchRemote, getFallback }) {
+function cachedPublicRead({
+  sessionKey,
+  getMem,
+  setMem,
+  forceRefresh = false,
+  fetchRemote,
+  getFallback,
+  allowEmptyArray = false,
+  allowNull = false,
+  onUpdate
+}) {
   const existing = getMem();
   if (!forceRefresh && isFresh(existing)) {
     return existing.promise;
   }
 
+  // Persistent stale-while-revalidate: serve last cached value instantly regardless of age
   if (!forceRefresh && sessionKey) {
-    const cached = readSessionEntry(sessionKey);
-    if (cached && (Date.now() - cached.at) < CACHE_TTL_MS) {
-      const quick = Promise.resolve(cached.data);
-      setMem({ promise: quick, at: cached.at });
-      // Background revalidation (non-blocking)
-      withTimeout(fetchRemote(), FETCH_TIMEOUT_MS)
-        .then((fresh) => {
-          if (fresh !== undefined) {
-            writeSessionEntry(sessionKey, fresh);
-            setMem({ promise: Promise.resolve(fresh), at: Date.now() });
+    const cached = readLocalEntry(sessionKey);
+    if (cached && cached.data !== undefined && cached.data !== null) {
+      const canUse = !Array.isArray(cached.data) || cached.data.length > 0 || allowEmptyArray;
+      if (canUse) {
+        const quick = Promise.resolve(cached.data);
+        setMem({ promise: quick, at: cached.at });
+        const prevSig = dataSignature(cached.data);
+
+        // Background revalidation (never blocks first paint, never overwrites cache on error/empty)
+        trackFetch(async () => {
+          try {
+            const fresh = await fetchRemote();
+            const validFresh =
+              fresh !== undefined &&
+              fresh !== null &&
+              (!Array.isArray(fresh) || fresh.length > 0 || allowEmptyArray);
+            if (validFresh) {
+              writeLocalEntry(sessionKey, fresh, { allowEmptyArray });
+              setMem({ promise: Promise.resolve(fresh), at: Date.now() });
+              clearFallbackNotice();
+              if (typeof onUpdate === "function" && dataSignature(fresh) !== prevSig) {
+                try { onUpdate(fresh); } catch {}
+              }
+            }
+          } catch {
+            // Keep existing valid cached entry intact.
           }
-        })
-        .catch(() => {});
-      return quick;
+        }).catch(() => {});
+
+        return quick;
+      }
     }
   }
 
   const promise = trackFetch(async () => {
     try {
-      const fresh = await withTimeout(fetchRemote(), FETCH_TIMEOUT_MS);
-      if (sessionKey && fresh !== undefined) {
-        writeSessionEntry(sessionKey, fresh);
+      const fresh = await fetchRemote();
+      if (fresh === null && allowNull) {
+        clearFallbackNotice();
+        if (typeof onUpdate === "function") {
+          try { onUpdate(null); } catch {}
+        }
+        return null;
       }
-      return fresh;
+      const validFresh =
+        fresh !== undefined &&
+        fresh !== null &&
+        (!Array.isArray(fresh) || fresh.length > 0 || allowEmptyArray);
+      if (validFresh && sessionKey) {
+        writeLocalEntry(sessionKey, fresh, { allowEmptyArray });
+      }
+      if (validFresh) {
+        clearFallbackNotice();
+        if (typeof onUpdate === "function") {
+          try { onUpdate(fresh); } catch {}
+        }
+        return fresh;
+      }
+      throw new Error("Empty response");
     } catch {
-      const stale = sessionKey ? readSessionEntry(sessionKey) : null;
+      const stale = sessionKey ? readLocalEntry(sessionKey) : null;
       if (isSupabaseConfigured()) {
         notifyFallbackNotice();
       }
-      if (stale && stale.data !== undefined) {
+      if (stale && stale.data !== undefined && stale.data !== null) {
         return stale.data;
       }
       return getFallback();
@@ -364,6 +558,58 @@ function cachedPublicRead({ sessionKey, getMem, setMem, forceRefresh = false, fe
 
   setMem({ promise, at: Date.now() });
   return promise;
+}
+
+export function getCachedProducts() {
+  const entry = readLocalEntry("products:public");
+  if (entry && Array.isArray(entry.data) && entry.data.length > 0) {
+    return { data: entry.data.map(normalizeProduct), fromCache: true };
+  }
+  return { data: getFallbackProducts(), fromCache: false };
+}
+
+export function getCachedCategories() {
+  const entry = readLocalEntry("categories");
+  if (entry && Array.isArray(entry.data) && entry.data.length > 0) {
+    return { data: entry.data, fromCache: true };
+  }
+  return { data: DEFAULT_CATEGORIES.map((c) => ({ ...c })), fromCache: false };
+}
+
+export function getCachedSettings() {
+  const entry = readLocalEntry("settings");
+  if (entry && entry.data && typeof entry.data === "object") {
+    return { data: { ...DEFAULT_SETTINGS, ...entry.data }, fromCache: true };
+  }
+  return { data: { ...DEFAULT_SETTINGS }, fromCache: false };
+}
+
+export function getCachedNav() {
+  const entry = readLocalEntry("nav");
+  if (entry && Array.isArray(entry.data) && entry.data.length > 0) {
+    return { data: entry.data, fromCache: true };
+  }
+  return { data: DEFAULT_NAV.map((n) => ({ ...n })), fromCache: false };
+}
+
+export function getCachedPage(slug) {
+  const key = String(slug || "").trim();
+  const entry = readLocalEntry(`page:public:${key}`);
+  if (entry && entry.data && typeof entry.data === "object") {
+    return { data: normalizePage(entry.data), fromCache: true };
+  }
+  if (DEFAULT_PAGES[key]) {
+    return { data: normalizePage(DEFAULT_PAGES[key]), fromCache: false };
+  }
+  return { data: null, fromCache: false };
+}
+
+export function getCachedPosts() {
+  const entry = readLocalEntry("posts:public");
+  if (entry && Array.isArray(entry.data)) {
+    return { data: entry.data.map(normalizePost), fromCache: true };
+  }
+  return { data: [], fromCache: false };
 }
 
 export function resolveNavHref(item) {
@@ -577,64 +823,53 @@ function invalidateProductsCache() {
   clearSessionCache("products:");
 }
 
-export async function getProducts({ includeDrafts = false, forceRefresh = false } = {}) {
+export async function getProducts({ includeDrafts = false, forceRefresh = false, onUpdate } = {}) {
   const key = includeDrafts ? "drafts" : "public";
 
-  const fetchRemote = async () => {
-    const fallback = getFallbackProducts();
-    const supabase = await getSupabase();
-    if (!supabase) return fallback;
+  if (includeDrafts) {
+    const fetchAdminRemote = async () => {
+      const fallback = getFallbackProducts();
+      const supabase = await getSupabase();
+      if (!supabase) return fallback;
 
-    let query = supabase
-      .from("products")
-      .select("id, name, slug, slide, description, category_id, cutout_url, cutout_thumb_url, gallery, gallery_thumbs, alt_text, featured, hero_order, theme, hero_pill, hero_headline, hero_body, published, sort_order, shopee, tiktok, lazada, updated_at")
-      .order("sort_order", { ascending: true })
-      .order("hero_order", { ascending: true })
-      .order("slide", { ascending: true });
-
-    if (!includeDrafts) {
-      query = query.eq("published", true);
-    }
-
-    let { data, error } = await query;
-
-    // Graceful fallback if Phase 7 migration 005_thumbs.sql has not been applied yet
-    if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
-      let midQuery = supabase
+      let query = supabase
         .from("products")
-        .select("id, name, slug, slide, description, category_id, cutout_url, gallery, alt_text, featured, hero_order, theme, hero_pill, hero_headline, hero_body, published, sort_order, shopee, tiktok, lazada, updated_at")
+        .select("id, name, slug, slide, description, category_id, cutout_url, cutout_thumb_url, gallery, gallery_thumbs, alt_text, featured, hero_order, theme, hero_pill, hero_headline, hero_body, published, sort_order, shopee, tiktok, lazada, updated_at")
         .order("sort_order", { ascending: true })
         .order("hero_order", { ascending: true })
         .order("slide", { ascending: true });
-      if (!includeDrafts) midQuery = midQuery.eq("published", true);
-      const mid = await midQuery;
-      data = mid.data;
-      error = mid.error;
-    }
 
-    // Graceful fallback if Phase 5 migration 002_content.sql has not been applied yet
-    if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
-      const legacy = await supabase
-        .from("products")
-        .select("id, name, slide, shopee, tiktok, lazada, updated_at")
-        .order("slide", { ascending: true });
-      data = legacy.data;
-      error = legacy.error;
-    }
+      let { data, error } = await query;
 
-    if (error) throw error;
-    if (!Array.isArray(data) || data.length === 0) {
-      return fallback;
-    }
+      if (isMissingColumnError(error)) {
+        const mid = await supabase
+          .from("products")
+          .select("id, name, slug, slide, description, category_id, cutout_url, gallery, alt_text, featured, hero_order, theme, hero_pill, hero_headline, hero_body, published, sort_order, shopee, tiktok, lazada, updated_at")
+          .order("sort_order", { ascending: true })
+          .order("hero_order", { ascending: true })
+          .order("slide", { ascending: true });
+        data = mid.data;
+        error = mid.error;
+      }
 
-    return data.map(normalizeProduct);
-  };
+      if (isMissingColumnError(error)) {
+        const legacy = await supabase
+          .from("products")
+          .select("id, name, slide, shopee, tiktok, lazada, updated_at")
+          .order("slide", { ascending: true });
+        data = legacy.data;
+        error = legacy.error;
+      }
 
-  if (includeDrafts) {
+      if (error) throw error;
+      if (!Array.isArray(data) || data.length === 0) return fallback;
+      return data.map(normalizeProduct);
+    };
+
     if (!forceRefresh && isFresh(productsCache.drafts)) return productsCache.drafts.promise;
     const promise = trackFetch(async () => {
       try {
-        return await withTimeout(fetchRemote(), FETCH_TIMEOUT_MS);
+        return await withTimeout(fetchAdminRemote(), FETCH_TIMEOUT_MS);
       } catch {
         return getFallbackProducts();
       }
@@ -643,13 +878,43 @@ export async function getProducts({ includeDrafts = false, forceRefresh = false 
     return promise;
   }
 
+  const fetchPublicRemote = async () => {
+    if (!isSupabaseConfigured()) throw new Error("Supabase not configured");
+
+    let res = await restRequest(
+      "products?select=id,name,slug,slide,description,category_id,cutout_url,cutout_thumb_url,gallery,gallery_thumbs,alt_text,featured,hero_order,theme,hero_pill,hero_headline,hero_body,published,sort_order,shopee,tiktok,lazada,updated_at&published=eq.true&order=sort_order.asc,hero_order.asc,slide.asc"
+    );
+
+    if (!res.ok && isMissingColumnError(res.error)) {
+      res = await restRequest(
+        "products?select=id,name,slug,slide,description,category_id,cutout_url,gallery,alt_text,featured,hero_order,theme,hero_pill,hero_headline,hero_body,published,sort_order,shopee,tiktok,lazada,updated_at&published=eq.true&order=sort_order.asc,hero_order.asc,slide.asc"
+      );
+    }
+
+    if (!res.ok && isMissingColumnError(res.error)) {
+      res = await restRequest(
+        "products?select=id,name,slide,shopee,tiktok,lazada,updated_at&order=slide.asc"
+      );
+    }
+
+    if (!res.ok) {
+      throw new Error((res.error && res.error.message) || `Products fetch failed (${res.status})`);
+    }
+    if (!Array.isArray(res.data) || res.data.length === 0) {
+      throw new Error("Empty products response");
+    }
+    return res.data.map(normalizeProduct);
+  };
+
   return cachedPublicRead({
     sessionKey: `products:${key}`,
     getMem: () => productsCache[key],
     setMem: (entry) => { productsCache[key] = entry; },
     forceRefresh,
-    fetchRemote,
-    getFallback: getFallbackProducts
+    fetchRemote: fetchPublicRemote,
+    getFallback: getFallbackProducts,
+    allowEmptyArray: false,
+    onUpdate
   });
 }
 
@@ -803,26 +1068,22 @@ export async function deleteProduct(product) {
   }
 }
 
-export async function getCategories({ forceRefresh = false } = {}) {
+export async function getCategories({ forceRefresh = false, onUpdate } = {}) {
   return cachedPublicRead({
     sessionKey: "categories",
     getMem: () => categoriesCache,
     setMem: (entry) => { categoriesCache = entry; },
     forceRefresh,
     fetchRemote: async () => {
-      const fallback = DEFAULT_CATEGORIES.map((c) => ({ ...c }));
-      const supabase = await getSupabase();
-      if (!supabase) return fallback;
-      const { data, error } = await supabase
-        .from("categories")
-        .select("id, name, slug, sort_order")
-        .order("sort_order", { ascending: true })
-        .order("name", { ascending: true });
-      if (error) throw error;
-      if (!Array.isArray(data)) return fallback;
-      return data;
+      if (!isSupabaseConfigured()) throw new Error("Supabase not configured");
+      const res = await restRequest("categories?select=id,name,slug,sort_order&order=sort_order.asc,name.asc");
+      if (!res.ok) throw new Error((res.error && res.error.message) || "Categories fetch failed");
+      if (!Array.isArray(res.data) || res.data.length === 0) throw new Error("Empty categories response");
+      return res.data;
     },
-    getFallback: () => DEFAULT_CATEGORIES.map((c) => ({ ...c }))
+    getFallback: () => DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+    allowEmptyArray: false,
+    onUpdate
   });
 }
 
@@ -878,7 +1139,7 @@ export async function deleteCategory(id) {
   invalidateProductsCache();
 }
 
-export async function getSettings({ forceRefresh = false } = {}) {
+export async function getSettings({ forceRefresh = false, onUpdate } = {}) {
   return cachedPublicRead({
     sessionKey: "settings",
     getMem: () => settingsCache,
@@ -886,18 +1147,28 @@ export async function getSettings({ forceRefresh = false } = {}) {
     forceRefresh,
     fetchRemote: async () => {
       const fallback = { ...DEFAULT_SETTINGS };
-      const supabase = await getSupabase();
-      if (!supabase) return fallback;
-      const { data, error } = await supabase
-        .from("site_settings")
-        .select("*")
-        .eq("id", 1)
-        .maybeSingle();
-      if (error) throw error;
-      if (!data) return fallback;
-      return { ...fallback, ...data };
+      if (!isSupabaseConfigured()) throw new Error("Supabase not configured");
+
+      let res = await restRequest(
+        "site_settings?select=id,brand_name,tagline,logo_url,logo_thumb_url,logo_shape,show_brand_text,address,hours,phone,email,facebook_url,messenger_url,map_url,affiliate_note,updated_at&id=eq.1&limit=1"
+      );
+      if (!res.ok && isMissingColumnError(res.error)) {
+        res = await restRequest(
+          "site_settings?select=id,brand_name,tagline,logo_url,logo_shape,show_brand_text,address,hours,phone,email,facebook_url,messenger_url,map_url,affiliate_note,updated_at&id=eq.1&limit=1"
+        );
+      }
+      if (!res.ok && isMissingColumnError(res.error)) {
+        res = await restRequest(
+          "site_settings?select=id,brand_name,tagline,logo_url,address,hours,phone,email,facebook_url,messenger_url,map_url,affiliate_note,updated_at&id=eq.1&limit=1"
+        );
+      }
+      if (!res.ok) throw new Error((res.error && res.error.message) || "Settings fetch failed");
+      const row = Array.isArray(res.data) ? res.data[0] : res.data;
+      if (!row || typeof row !== "object") throw new Error("Empty settings response");
+      return { ...fallback, ...row };
     },
-    getFallback: () => ({ ...DEFAULT_SETTINGS })
+    getFallback: () => ({ ...DEFAULT_SETTINGS }),
+    onUpdate
   });
 }
 
@@ -954,25 +1225,22 @@ export async function saveSettings(settings) {
   return data || payload;
 }
 
-export async function getNav({ forceRefresh = false } = {}) {
+export async function getNav({ forceRefresh = false, onUpdate } = {}) {
   return cachedPublicRead({
     sessionKey: "nav",
     getMem: () => navCache,
     setMem: (entry) => { navCache = entry; },
     forceRefresh,
     fetchRemote: async () => {
-      const fallback = DEFAULT_NAV.map((n) => ({ ...n }));
-      const supabase = await getSupabase();
-      if (!supabase) return fallback;
-      const { data, error } = await supabase
-        .from("nav_items")
-        .select("id, label, kind, url, position, visible")
-        .order("position", { ascending: true });
-      if (error) throw error;
-      if (!Array.isArray(data) || data.length === 0) return fallback;
-      return data;
+      if (!isSupabaseConfigured()) throw new Error("Supabase not configured");
+      const res = await restRequest("nav_items?select=id,label,kind,url,position,visible&order=position.asc");
+      if (!res.ok) throw new Error((res.error && res.error.message) || "Nav fetch failed");
+      if (!Array.isArray(res.data) || res.data.length === 0) throw new Error("Empty nav response");
+      return res.data;
     },
-    getFallback: () => DEFAULT_NAV.map((n) => ({ ...n }))
+    getFallback: () => DEFAULT_NAV.map((n) => ({ ...n })),
+    allowEmptyArray: false,
+    onUpdate
   });
 }
 
@@ -1100,40 +1368,38 @@ function invalidatePostsCache() {
   clearSessionCache("posts:");
 }
 
-export async function getPages({ includeDrafts = false, forceRefresh = false } = {}) {
+export async function getPages({ includeDrafts = false, forceRefresh = false, onUpdate } = {}) {
   const key = includeDrafts ? "drafts" : "public";
-  const fetchRemote = async () => {
-    const fallback = Object.values(DEFAULT_PAGES).map(normalizePage);
-    const supabase = await getSupabase();
-    if (!supabase) return fallback;
-
-    let query = supabase
-      .from("pages")
-      .select("slug, title, body, published, cover_url, sort_order, updated_at")
-      .order("sort_order", { ascending: true })
-      .order("slug", { ascending: true });
-    if (!includeDrafts) query = query.eq("published", true);
-
-    let { data, error } = await query;
-    if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
-      const legacy = await supabase
-        .from("pages")
-        .select("slug, title, body, updated_at")
-        .order("slug", { ascending: true });
-      data = legacy.data;
-      error = legacy.error;
-    }
-
-    if (error) throw error;
-    if (!Array.isArray(data) || data.length === 0) return fallback;
-    return data.map(normalizePage);
-  };
 
   if (includeDrafts) {
+    const fetchAdminRemote = async () => {
+      const fallback = Object.values(DEFAULT_PAGES).map(normalizePage);
+      const supabase = await getSupabase();
+      if (!supabase) return fallback;
+
+      let { data, error } = await supabase
+        .from("pages")
+        .select("slug, title, body, published, cover_url, sort_order, updated_at")
+        .order("sort_order", { ascending: true })
+        .order("slug", { ascending: true });
+      if (isMissingColumnError(error)) {
+        const legacy = await supabase
+          .from("pages")
+          .select("slug, title, body, updated_at")
+          .order("slug", { ascending: true });
+        data = legacy.data;
+        error = legacy.error;
+      }
+
+      if (error) throw error;
+      if (!Array.isArray(data) || data.length === 0) return fallback;
+      return data.map(normalizePage);
+    };
+
     if (!forceRefresh && isFresh(pagesCache.drafts)) return pagesCache.drafts.promise;
     const promise = trackFetch(async () => {
       try {
-        return await withTimeout(fetchRemote(), FETCH_TIMEOUT_MS);
+        return await withTimeout(fetchAdminRemote(), FETCH_TIMEOUT_MS);
       } catch {
         return Object.values(DEFAULT_PAGES).map(normalizePage);
       }
@@ -1142,52 +1408,65 @@ export async function getPages({ includeDrafts = false, forceRefresh = false } =
     return promise;
   }
 
+  const fetchPublicRemote = async () => {
+    if (!isSupabaseConfigured()) throw new Error("Supabase not configured");
+    let res = await restRequest(
+      "pages?select=slug,title,body,published,cover_url,sort_order,updated_at&published=eq.true&order=sort_order.asc,slug.asc"
+    );
+    if (!res.ok && isMissingColumnError(res.error)) {
+      res = await restRequest("pages?select=slug,title,body,updated_at&order=slug.asc");
+    }
+    if (!res.ok) throw new Error((res.error && res.error.message) || "Pages fetch failed");
+    if (!Array.isArray(res.data) || res.data.length === 0) throw new Error("Empty pages response");
+    return res.data.map(normalizePage);
+  };
+
   return cachedPublicRead({
     sessionKey: `pages:${key}`,
     getMem: () => pagesCache[key],
     setMem: (entry) => { pagesCache[key] = entry; },
     forceRefresh,
-    fetchRemote,
-    getFallback: () => Object.values(DEFAULT_PAGES).map(normalizePage)
+    fetchRemote: fetchPublicRemote,
+    getFallback: () => Object.values(DEFAULT_PAGES).map(normalizePage),
+    allowEmptyArray: false,
+    onUpdate
   });
 }
 
-export async function getPage(slug, { includeDrafts = false, forceRefresh = false } = {}) {
+export async function getPage(slug, { includeDrafts = false, forceRefresh = false, onUpdate } = {}) {
   const key = String(slug || "").trim();
   const cacheKey = `${includeDrafts ? "drafts" : "public"}:${key}`;
   const fallback = DEFAULT_PAGES[key] ? normalizePage(DEFAULT_PAGES[key]) : null;
 
-  const fetchRemote = async () => {
-    const supabase = await getSupabase();
-    if (!supabase) return fallback;
+  if (includeDrafts) {
+    const fetchAdminRemote = async () => {
+      const supabase = await getSupabase();
+      if (!supabase) return fallback;
 
-    let query = supabase
-      .from("pages")
-      .select("slug, title, body, published, cover_url, sort_order, updated_at")
-      .eq("slug", key);
-    if (!includeDrafts) query = query.eq("published", true);
-
-    let { data, error } = await query.maybeSingle();
-    if (error && (error.code === "42703" || /column .* does not exist/i.test(error.message || ""))) {
-      const legacy = await supabase
+      let { data, error } = await supabase
         .from("pages")
-        .select("slug, title, body, updated_at")
+        .select("slug, title, body, published, cover_url, sort_order, updated_at")
         .eq("slug", key)
         .maybeSingle();
-      data = legacy.data;
-      error = legacy.error;
-    }
+      if (isMissingColumnError(error)) {
+        const legacy = await supabase
+          .from("pages")
+          .select("slug, title, body, updated_at")
+          .eq("slug", key)
+          .maybeSingle();
+        data = legacy.data;
+        error = legacy.error;
+      }
 
-    if (error) throw error;
-    if (!data) return includeDrafts ? fallback : null;
-    return normalizePage(data);
-  };
+      if (error) throw error;
+      if (!data) return fallback;
+      return normalizePage(data);
+    };
 
-  if (includeDrafts) {
     if (!forceRefresh && isFresh(pageCache.get(cacheKey))) return pageCache.get(cacheKey).promise;
     const promise = trackFetch(async () => {
       try {
-        return await withTimeout(fetchRemote(), FETCH_TIMEOUT_MS);
+        return await withTimeout(fetchAdminRemote(), FETCH_TIMEOUT_MS);
       } catch {
         return fallback;
       }
@@ -1196,13 +1475,31 @@ export async function getPage(slug, { includeDrafts = false, forceRefresh = fals
     return promise;
   }
 
+  const fetchPublicRemote = async () => {
+    if (!isSupabaseConfigured()) throw new Error("Supabase not configured");
+    let res = await restRequest(
+      `pages?select=slug,title,body,published,cover_url,sort_order,updated_at&slug=eq.${encodeURIComponent(key)}&published=eq.true&limit=1`
+    );
+    if (!res.ok && isMissingColumnError(res.error)) {
+      res = await restRequest(
+        `pages?select=slug,title,body,updated_at&slug=eq.${encodeURIComponent(key)}&limit=1`
+      );
+    }
+    if (!res.ok) throw new Error((res.error && res.error.message) || "Page fetch failed");
+    const row = Array.isArray(res.data) ? res.data[0] : res.data;
+    if (!row) return null;
+    return normalizePage(row);
+  };
+
   return cachedPublicRead({
     sessionKey: `page:${cacheKey}`,
     getMem: () => pageCache.get(cacheKey),
     setMem: (entry) => { pageCache.set(cacheKey, entry); },
     forceRefresh,
-    fetchRemote,
-    getFallback: () => fallback
+    fetchRemote: fetchPublicRemote,
+    getFallback: () => fallback,
+    allowNull: !fallback,
+    onUpdate
   });
 }
 
@@ -1324,28 +1621,26 @@ export async function syncCustomPageNav(slug, showInNav, label) {
   navCache = null;
 }
 
-export async function getPosts({ includeDrafts = false, forceRefresh = false } = {}) {
+export async function getPosts({ includeDrafts = false, forceRefresh = false, onUpdate } = {}) {
   const key = includeDrafts ? "drafts" : "public";
-  const fetchRemote = async () => {
-    const supabase = await getSupabase();
-    if (!supabase) return [];
-    let query = supabase
-      .from("posts")
-      .select("id, slug, title, excerpt, body, cover_url, published, published_at, updated_at")
-      .order("published_at", { ascending: false });
-    if (!includeDrafts) query = query.eq("published", true);
-
-    const { data, error } = await query;
-    if (error) throw error;
-    if (!Array.isArray(data)) return [];
-    return data.map(normalizePost);
-  };
 
   if (includeDrafts) {
+    const fetchAdminRemote = async () => {
+      const supabase = await getSupabase();
+      if (!supabase) return [];
+      const { data, error } = await supabase
+        .from("posts")
+        .select("id, slug, title, excerpt, body, cover_url, published, published_at, updated_at")
+        .order("published_at", { ascending: false });
+      if (error) throw error;
+      if (!Array.isArray(data)) return [];
+      return data.map(normalizePost);
+    };
+
     if (!forceRefresh && isFresh(postsCache.drafts)) return postsCache.drafts.promise;
     const promise = trackFetch(async () => {
       try {
-        return await withTimeout(fetchRemote(), FETCH_TIMEOUT_MS);
+        return await withTimeout(fetchAdminRemote(), FETCH_TIMEOUT_MS);
       } catch {
         return [];
       }
@@ -1354,13 +1649,25 @@ export async function getPosts({ includeDrafts = false, forceRefresh = false } =
     return promise;
   }
 
+  const fetchPublicRemote = async () => {
+    if (!isSupabaseConfigured()) throw new Error("Supabase not configured");
+    const res = await restRequest(
+      "posts?select=id,slug,title,excerpt,body,cover_url,published,published_at,updated_at&published=eq.true&order=published_at.desc"
+    );
+    if (!res.ok) throw new Error((res.error && res.error.message) || "Posts fetch failed");
+    if (!Array.isArray(res.data)) throw new Error("Invalid posts response");
+    return res.data.map(normalizePost);
+  };
+
   return cachedPublicRead({
     sessionKey: `posts:${key}`,
     getMem: () => postsCache[key],
     setMem: (entry) => { postsCache[key] = entry; },
     forceRefresh,
-    fetchRemote,
-    getFallback: () => []
+    fetchRemote: fetchPublicRemote,
+    getFallback: () => [],
+    allowEmptyArray: true,
+    onUpdate
   });
 }
 
@@ -1374,16 +1681,28 @@ export async function getPost(slug, { includeDrafts = false, forceRefresh = fals
   }
   return trackFetch(async () => {
     try {
-      const supabase = await getSupabase();
-      if (!supabase) return null;
-      let query = supabase
-        .from("posts")
-        .select("id, slug, title, excerpt, body, cover_url, published, published_at, updated_at")
-        .eq("slug", key);
-      if (!includeDrafts) query = query.eq("published", true);
-      const { data, error } = await withTimeout(query.maybeSingle(), FETCH_TIMEOUT_MS);
-      if (error || !data) return null;
-      return normalizePost(data);
+      if (includeDrafts) {
+        const supabase = await getSupabase();
+        if (!supabase) return null;
+        const { data, error } = await withTimeout(
+          supabase
+            .from("posts")
+            .select("id, slug, title, excerpt, body, cover_url, published, published_at, updated_at")
+            .eq("slug", key)
+            .maybeSingle(),
+          FETCH_TIMEOUT_MS
+        );
+        if (error || !data) return null;
+        return normalizePost(data);
+      }
+      if (!isSupabaseConfigured()) return null;
+      const res = await restRequest(
+        `posts?select=id,slug,title,excerpt,body,cover_url,published,published_at,updated_at&slug=eq.${encodeURIComponent(key)}&published=eq.true&limit=1`
+      );
+      if (!res.ok) return null;
+      const row = Array.isArray(res.data) ? res.data[0] : res.data;
+      if (!row) return null;
+      return normalizePost(row);
     } catch {
       return null;
     }
@@ -1661,15 +1980,24 @@ export function trackMarketplaceClick(productId, marketplaceKey) {
   if (!productId || !MARKETPLACE_KEYS.includes(marketplaceKey) || !isSupabaseConfigured()) {
     return;
   }
-  getSupabase()
-    .then((supabase) => {
-      if (!supabase) return null;
-      return supabase.rpc("increment_click", {
+  try {
+    const baseUrl = String(SUPABASE_URL || "").replace(/\/+$/, "");
+    fetch(`${baseUrl}/rest/v1/rpc/increment_click`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
         p_product: productId,
         p_marketplace: marketplaceKey
-      });
-    })
-    .catch(() => {});
+      }),
+      keepalive: true
+    }).catch(() => {});
+  } catch {
+    // Fire and forget; never block navigation.
+  }
 }
 
 export async function getClickCounts() {

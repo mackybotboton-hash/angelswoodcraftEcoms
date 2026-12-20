@@ -1,5 +1,10 @@
-import { placeholderThumbSvg } from "../data.js";
-import { createSearchSkeletons } from "./media.js";
+import {
+  placeholderThumbSvg,
+  getCachedProducts,
+  getCachedCategories,
+  dataSignature
+} from "../data.js";
+import { createSearchSkeletons, appendRetryBust } from "./media.js";
 
 export function normalizeSearchText(str) {
   return String(str || "")
@@ -58,9 +63,12 @@ export function mountSearchOverlay({ getProducts, getCategories, isBlocked, onOp
   let lastTrigger = null;
   let activeIndex = -1;
   let renderedLinks = [];
-  let cachedProducts = [];
-  let catNameById = new Map();
-  let hasLoaded = false;
+  const seedProducts = getCachedProducts().data;
+  const seedCats = getCachedCategories().data;
+  let cachedProducts = Array.isArray(seedProducts) ? seedProducts : [];
+  let catNameById = new Map((Array.isArray(seedCats) ? seedCats : []).map((c) => [c.id, c.name]));
+  let hasLoaded = cachedProducts.length > 0;
+  let lastDataSig = dataSignature({ p: cachedProducts, c: Array.from(catNameById.entries()) });
 
   function renderResults(query) {
     resultsEl.textContent = "";
@@ -110,17 +118,23 @@ export function mountSearchOverlay({ getProducts, getCategories, isBlocked, onOp
       img.loading = "lazy";
       img.decoding = "async";
       img.alt = "";
-      const fallback = placeholderThumbSvg(p.slide || idx + 1);
+      const src = p.cutout_thumb_url || p.cutout_url || fallback;
+      let retriedThumb = false;
       img.addEventListener("load", () => {
         thumbBox.classList.remove("is-loading");
         img.classList.add("is-loaded");
       });
       img.addEventListener("error", () => {
+        if (!retriedThumb && src && !/^data:/i.test(src) && src !== fallback) {
+          retriedThumb = true;
+          img.src = appendRetryBust(src);
+          return;
+        }
         img.src = fallback;
         thumbBox.classList.remove("is-loading");
         img.classList.add("is-loaded");
-      }, { once: true });
-      img.src = p.cutout_thumb_url || p.cutout_url || fallback;
+      });
+      img.src = src;
       if (img.complete && img.naturalWidth > 0) {
         thumbBox.classList.remove("is-loading");
         img.classList.add("is-loaded");
@@ -154,14 +168,24 @@ export function mountSearchOverlay({ getProducts, getCategories, isBlocked, onOp
   }
 
   async function refreshData() {
-    const [products, categories] = await Promise.all([
-      getProducts ? getProducts() : Promise.resolve([]),
-      getCategories ? getCategories() : Promise.resolve([])
-    ]);
-    cachedProducts = Array.isArray(products) ? products : [];
-    catNameById = new Map((Array.isArray(categories) ? categories : []).map((c) => [c.id, c.name]));
-    hasLoaded = true;
-    if (openState) renderResults(input.value);
+    try {
+      const [products, categories] = await Promise.all([
+        getProducts ? getProducts() : Promise.resolve(cachedProducts),
+        getCategories ? getCategories() : Promise.resolve([])
+      ]);
+      const nextProducts = Array.isArray(products) ? products : cachedProducts;
+      const nextCats = new Map((Array.isArray(categories) ? categories : []).map((c) => [c.id, c.name]));
+      const nextSig = dataSignature({ p: nextProducts, c: Array.from(nextCats.entries()) });
+      if (nextSig !== lastDataSig || !hasLoaded) {
+        cachedProducts = nextProducts;
+        catNameById = nextCats;
+        lastDataSig = nextSig;
+        hasLoaded = true;
+        if (openState) renderResults(input.value);
+      }
+    } catch {
+      // Keep cached/default search results usable.
+    }
   }
 
   function open(triggerEl) {

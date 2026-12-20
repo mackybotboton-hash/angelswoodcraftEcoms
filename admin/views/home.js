@@ -1,7 +1,7 @@
 // Home Dashboard view: stats, marketplace clicks, top products, needs attention, quick actions.
 import { renderBrandLockup } from "../../shared/chrome.js";
 import { state, getProductClicks, loadAllData, navigate } from "../store.js";
-import { el, svgIcon, fallbackThumbSvg, renderHomeSkeleton } from "../ui.js";
+import { el, svgIcon, fallbackThumbSvg, renderHomeSkeleton, summarizeProductLinks } from "../ui.js";
 
 export function renderHomeView(container) {
   if (state.loading && !state.products.length) {
@@ -146,8 +146,9 @@ export function renderHomeView(container) {
       if (!p.cutout_url || !p.cutout_url.trim()) missing.push("image");
       if (!p.description || !p.description.trim()) missing.push("description");
       if (!p.category_id) missing.push("category");
-      const hasLink = p.links && (p.links.shopee || p.links.tiktok || p.links.lazada);
-      if (!hasLink) missing.push("marketplace link");
+      const linkInfo = summarizeProductLinks(p);
+      if (linkInfo.count === 0) missing.push("no links");
+      else if (linkInfo.count < 3) missing.push(`only ${linkInfo.count}/3 links`);
       return { product: p, missing };
     })
     .filter((entry) => entry.missing.length > 0);
@@ -160,7 +161,7 @@ export function renderHomeView(container) {
     )
   );
   if (!attention.length) {
-    attCard.appendChild(el("p", { class: "msg ok", style: "margin:0;" }, "Every product has an image, description, category, and marketplace link."));
+    attCard.appendChild(el("p", { class: "msg ok", style: "margin:0;" }, "Every product has an image, description, category, and all 3 marketplace links."));
   } else {
     const list = el("div", { class: "menu-list", style: "margin-bottom:0;" });
     attention.slice(0, 8).forEach(({ product, missing }) => {

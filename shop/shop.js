@@ -1,7 +1,15 @@
-import { getProducts, getCategories, placeholderThumbSvg } from "../data.js";
+import {
+  getProducts,
+  getCategories,
+  getCachedProducts,
+  getCachedCategories,
+  dataSignature,
+  placeholderThumbSvg
+} from "../data.js";
 import { mountPageChrome, setPageMeta } from "../shared/chrome.js";
 import { matchesProductQuery } from "../shared/search.js";
 import { mountSmartImage, createShopSkeletons } from "../shared/media.js";
+import { runSafeInit } from "../shared/resilience.js";
 
 const navEl = document.getElementById("site-nav");
 const footerEl = document.getElementById("site-footer");
@@ -175,27 +183,60 @@ clearBtn.addEventListener("click", () => {
   renderGrid();
 });
 
-async function init() {
-  showSkeleton();
-  const [chrome, products, categories] = await Promise.all([
-    mountPageChrome({ navEl, footerEl, currentPath: "/shop" }),
-    getProducts({ includeDrafts: false }),
-    getCategories()
-  ]);
+let lastProductsSig = "";
+let lastCategoriesSig = "";
 
-  const brandName = (chrome.settings && chrome.settings.brand_name) || "Angels Woodcraft";
-  setPageMeta({
-    title: `Shop — ${brandName}`,
-    description: `Browse hand-carved Philippine ironwood (magkuno) crafts from ${brandName}.`
-  });
+function applyCatalog(products, categories, brandName) {
+  const nextProducts = (products || []).filter((p) => p && p.published !== false);
+  const nextCategories = categories || [];
+  const pSig = dataSignature(nextProducts);
+  const cSig = dataSignature(nextCategories);
+  if (pSig === lastProductsSig && cSig === lastCategoriesSig) return;
+  lastProductsSig = pSig;
+  lastCategoriesSig = cSig;
 
-  allProducts = (products || []).filter((p) => p && p.published !== false);
-  allCategories = categories || [];
+  allProducts = nextProducts;
+  allCategories = nextCategories;
   catById = new Map(allCategories.map((c) => [c.id, c]));
   catBySlug = new Map(allCategories.map((c) => [c.slug, c]));
+
+  if (brandName) {
+    setPageMeta({
+      title: `Shop — ${brandName}`,
+      description: `Browse hand-carved Philippine ironwood (magkuno) crafts from ${brandName}.`
+    });
+  }
 
   renderFilterOptions();
   renderGrid();
 }
 
-init();
+async function init() {
+  const chrome = mountPageChrome({ navEl, footerEl, currentPath: "/shop" });
+  const initialBrand = (chrome.settings && chrome.settings.brand_name) || "Angels Woodcraft";
+
+  // Paint immediately from persistent cache or defaults (no blank wait on Slow 3G).
+  const cachedP = getCachedProducts().data;
+  const cachedC = getCachedCategories().data;
+  if (Array.isArray(cachedP) && cachedP.length) {
+    applyCatalog(cachedP, cachedC, initialBrand);
+  } else {
+    showSkeleton();
+  }
+
+  const [products, categories, chromeData] = await Promise.all([
+    getProducts({
+      includeDrafts: false,
+      onUpdate: (fresh) => applyCatalog(fresh, allCategories, initialBrand)
+    }),
+    getCategories({
+      onUpdate: (fresh) => applyCatalog(allProducts, fresh, initialBrand)
+    }),
+    chrome.ready
+  ]);
+
+  const brandName = (chromeData && chromeData.settings && chromeData.settings.brand_name) || initialBrand;
+  applyCatalog(products, categories, brandName);
+}
+
+runSafeInit(init, { fallbackTarget: gridEl });

@@ -680,6 +680,116 @@
   text-align: center;
 }
 
+.mp-loading {
+  margin: 0;
+  padding: 20px 16px;
+  border-radius: 18px;
+  background: rgba(250, 246, 238, 0.06);
+  border: 1px dashed rgba(230, 166, 74, 0.35);
+  color: #f3e5d2;
+  font-size: 14.5px;
+  text-align: center;
+  animation: mpLoadingPulse 1.3s ease-in-out infinite;
+}
+
+@keyframes mpLoadingPulse {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+.mp-error-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px;
+  border-radius: 18px;
+  background: rgba(217, 138, 34, 0.12);
+  border: 1px solid rgba(230, 166, 74, 0.4);
+  color: #faf6ee;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.mp-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: none;
+  background: var(--brand-amber);
+  color: var(--brand-ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mp-retry-btn:hover {
+  background: var(--brand-amber-light);
+}
+
+.mp-retry-btn:focus-visible {
+  outline: 2px solid var(--brand-amber-light);
+  outline-offset: 2px;
+}
+
+/* Global Recovery Banner (in-app browser fallback) */
+.recovery-banner {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 10px 12px 10px 16px;
+  border-radius: 16px;
+  background: rgba(42, 22, 11, 0.97);
+  border: 1px solid rgba(230, 166, 74, 0.55);
+  color: var(--brand-cream);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.35;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48);
+}
+
+.recovery-banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.recovery-banner-btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: none;
+  background: var(--brand-amber);
+  color: var(--brand-ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.recovery-banner-btn:hover {
+  background: var(--brand-amber-light);
+}
+
+.recovery-banner-btn:focus-visible {
+  outline: 2px solid var(--brand-amber-light);
+  outline-offset: 2px;
+}
+
 /* ==================== NON-HERO CUSTOMER PAGES (body.site-page) ==================== */
 html:has(body.site-page) {
   scroll-padding-top: calc(84px + env(safe-area-inset-top, 0px));
@@ -703,10 +813,12 @@ body.site-page *::after {
   box-sizing: border-box;
 }
 
+header#site-nav,
 .site-nav {
   position: sticky;
   top: 0;
   z-index: 20;
+  min-height: calc(74px + env(safe-area-inset-top, 0px));
   padding-top: env(safe-area-inset-top, 0px);
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
@@ -813,6 +925,7 @@ body.site-page *::after {
 }
 
 @media (max-width: 820px) {
+  header#site-nav, .site-nav { min-height: calc(64px + env(safe-area-inset-top, 0px)); }
   .site-nav-inner { padding: 0 12px; min-height: 64px; gap: 8px; }
   .site-logo { flex: 1 1 auto; max-width: none; }
   .site-nav-links { display: none; }
@@ -1638,7 +1751,8 @@ body.site-page *::after {
   .media-img,
   .media-frame.is-loading::after,
   .top-progress-bar,
-  .top-progress-bar.is-active::after {
+  .top-progress-bar.is-active::after,
+  .mp-loading {
     transition: none !important;
     animation: none !important;
   }

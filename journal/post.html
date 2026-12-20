@@ -29,16 +29,15 @@
 
   <script src="/products.js"></script>
   <script type="module">
-    import { getPost, validateOptionalUrl } from "/data.js";
+    import { getPost, getCachedPosts, dataSignature, validateOptionalUrl } from "/data.js";
     import { renderRichText } from "/richtext.js";
     import { mountPageChrome, setPageMeta } from "/shared/chrome.js";
     import { mountSmartImage, createEditorialSkeleton } from "/shared/media.js";
+    import { runSafeInit } from "/shared/resilience.js";
 
     const navEl = document.getElementById("site-nav");
     const footerEl = document.getElementById("site-footer");
     const mainEl = document.getElementById("post-main");
-
-    mainEl.appendChild(createEditorialSkeleton());
 
     function extractSlug() {
       const qs = new URLSearchParams(window.location.search).get("slug");
@@ -47,34 +46,35 @@
       return m ? decodeURIComponent(m[1]).trim() : "";
     }
 
-    const slug = extractSlug();
-    const [chrome, post] = await Promise.all([
-      mountPageChrome({ navEl, footerEl, currentPath: "/journal" }),
-      slug ? getPost(slug, { includeDrafts: false }) : Promise.resolve(null)
-    ]);
+    let lastSig = "";
 
-    const brandName = (chrome.settings && chrome.settings.brand_name) || "Angels Woodcraft";
-    mainEl.textContent = "";
+    function renderPost(post, brandName) {
+      const sig = dataSignature({ post, brandName });
+      if (sig === lastSig) return;
+      lastSig = sig;
+      mainEl.textContent = "";
 
-    if (!post || !post.published) {
-      setPageMeta({ title: `Article Not Found — ${brandName}`, description: "Journal post not found." });
-      const box = document.createElement("div");
-      box.className = "empty-state";
-      const h1 = document.createElement("h1");
-      h1.className = "page-h1";
-      h1.textContent = "Article Not Found";
-      const p = document.createElement("p");
-      p.className = "page-lead";
-      p.style.margin = "14px auto 0";
-      p.textContent = "This journal article is unavailable or still a draft.";
-      const link = document.createElement("a");
-      link.className = "btn-pill fill";
-      link.href = "/journal";
-      link.style.marginTop = "20px";
-      link.textContent = "Back to Journal";
-      box.append(h1, p, link);
-      mainEl.appendChild(box);
-    } else {
+      if (!post || !post.published) {
+        setPageMeta({ title: `Article Not Found — ${brandName}`, description: "Journal post not found." });
+        const box = document.createElement("div");
+        box.className = "empty-state";
+        const h1 = document.createElement("h1");
+        h1.className = "page-h1";
+        h1.textContent = "Article Not Found";
+        const p = document.createElement("p");
+        p.className = "page-lead";
+        p.style.margin = "14px auto 0";
+        p.textContent = "This journal article is unavailable or still a draft.";
+        const link = document.createElement("a");
+        link.className = "btn-pill fill";
+        link.href = "/journal";
+        link.style.marginTop = "20px";
+        link.textContent = "Back to Journal";
+        box.append(h1, p, link);
+        mainEl.appendChild(box);
+        return;
+      }
+
       const dateStr = post.published_at
         ? new Date(post.published_at).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })
         : "";
@@ -124,6 +124,29 @@
         description: (post.excerpt || post.body || "").replace(/\s+/g, " ").trim().slice(0, 150)
       });
     }
+
+    async function init() {
+      const slug = extractSlug();
+      const chrome = mountPageChrome({ navEl, footerEl, currentPath: "/journal" });
+      let brandName = (chrome.settings && chrome.settings.brand_name) || "Angels Woodcraft";
+
+      const cachedHit = slug ? (getCachedPosts().data || []).find((p) => p && p.slug === slug && p.published) : null;
+      if (cachedHit) {
+        renderPost(cachedHit, brandName);
+      } else {
+        mainEl.appendChild(createEditorialSkeleton());
+      }
+
+      const [chromeData, post] = await Promise.all([
+        chrome.ready,
+        slug ? getPost(slug, { includeDrafts: false }) : Promise.resolve(null)
+      ]);
+
+      brandName = (chromeData && chromeData.settings && chromeData.settings.brand_name) || brandName;
+      renderPost(post, brandName);
+    }
+
+    runSafeInit(init, { fallbackTarget: mainEl });
   </script>
 </body>
 </html>

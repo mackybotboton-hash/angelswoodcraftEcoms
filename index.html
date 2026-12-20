@@ -1268,9 +1268,20 @@
           mainImg.decoding = "async";
           sheenEl.style.setProperty("--mask-url", `url("${slide.image}")`);
 
+          let retriedHeroImg = false;
           let fellBack = false;
-          const applyFallback = () => {
+          const retryOrFallback = (imgEl) => {
             if (fellBack) return;
+            const cur = imgEl && (imgEl.getAttribute("src") || "");
+            if (!retriedHeroImg && slide.image && !/^data:/i.test(slide.image) && cur && !/^data:/i.test(cur)) {
+              retriedHeroImg = true;
+              const sep = slide.image.includes("?") ? "&" : "?";
+              const retryUrl = `${slide.image}${sep}retry=${Date.now()}`;
+              mainImg.src = retryUrl;
+              ghostImgs.forEach((g) => { g.src = retryUrl; });
+              sheenEl.style.setProperty("--mask-url", `url("${retryUrl}")`);
+              return;
+            }
             fellBack = true;
             mainImg.src = fallbackUri;
             ghostImgs.forEach((img) => {
@@ -1279,12 +1290,12 @@
             sheenEl.style.setProperty("--mask-url", `url("${fallbackUri}")`);
           };
 
-          mainImg.addEventListener("error", applyFallback);
+          mainImg.addEventListener("error", () => retryOrFallback(mainImg));
           ghostImgs.forEach((img) => {
             img.width = 640;
             img.height = 420;
             img.decoding = "async";
-            img.addEventListener("error", applyFallback);
+            img.addEventListener("error", () => retryOrFallback(img));
           });
 
           if (idx === 0) {
@@ -1310,17 +1321,9 @@
           learnBtn.href = `/product/${encodeURIComponent(targetSlug)}`;
 
           shopBtn.addEventListener("click", (e) => {
-            e.preventDefault();
-            if (flyActive || chooserOpen) return;
-            clearQueuedStep();
-            restartAutoplay();
-            stopAutoplay();
-            refreshProducts();
-            if (reducedMotionQuery.matches) {
-              openChooser(idx, shopBtn);
-            } else {
-              flyToPill(idx, shopBtn);
-            }
+            if (e && e._heroHandled) return;
+            if (e) e._heroHandled = true;
+            triggerShopNow(idx, shopBtn, e);
           });
 
           slidesRoot.appendChild(section);
@@ -1361,6 +1364,75 @@
       let dataLayer = null;
       let activeChooserSlide = null;
       let overlayOpen = false;
+      let productsFetchState = "idle";
+      let productsFetchInFlight = false;
+      let lastSettingsSig = "";
+      let lastNavSig = "";
+
+      function hasLiveLinks(product) {
+        if (dataLayer && typeof dataLayer.hasLiveProductLinks === "function") {
+          return dataLayer.hasLiveProductLinks(product);
+        }
+        if (!product || !product.links) return false;
+        return MARKETPLACES.some((mp) => {
+          const url = typeof product.links[mp.key] === "string" ? product.links[mp.key].trim() : "";
+          return url && /^https:\/\//i.test(url) && !/REPLACE_ME/i.test(url);
+        });
+      }
+
+      function sigOf(val) {
+        if (dataLayer && typeof dataLayer.dataSignature === "function") {
+          return dataLayer.dataSignature(val);
+        }
+        try { return JSON.stringify(val); } catch { return ""; }
+      }
+
+      function triggerShopNow(idx, shopBtn, e) {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        if (flyActive || chooserOpen) return;
+        clearQueuedStep();
+        restartAutoplay();
+        stopAutoplay();
+        refreshProducts();
+        if (reducedMotionQuery.matches) {
+          openChooser(idx, shopBtn);
+        } else {
+          flyToPill(idx, shopBtn);
+        }
+      }
+
+      function triggerWhereToBuy(triggerEl, e) {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+        if (flyActive || chooserOpen) return;
+        clearQueuedStep();
+        stopAutoplay();
+        refreshProducts();
+        openChooser(current, triggerEl || navCtaEl);
+      }
+
+      // Immediate delegated click handlers so Shop Now & Where to Buy always respond before any fetch.
+      hero.addEventListener("click", (e) => {
+        const target = e && e.target;
+        if (target && typeof target.closest === "function") {
+          const shopBtn = target.closest(".btn.fill");
+          if (shopBtn) {
+            if (e._heroHandled) return;
+            e._heroHandled = true;
+            const slideSec = shopBtn.closest(".slide");
+            const idx = slideSec ? Number(slideSec.dataset.index) : current;
+            triggerShopNow(Number.isFinite(idx) ? idx : current, shopBtn, e);
+            return;
+          }
+          const cta = target.closest(".nav-cta");
+          if (cta) {
+            if (e._heroHandled) return;
+            e._heroHandled = true;
+            triggerWhereToBuy(cta, e);
+            return;
+          }
+        }
+        restartAutoplay();
+      });
 
       function renderChooserVisit(settings) {
         if (!chooserVisitEl) return;
@@ -1397,6 +1469,9 @@
 
       function applySettingsToNav(settings) {
         if (!settings) return;
+        const sSig = sigOf(settings);
+        if (sSig && sSig === lastSettingsSig) return;
+        lastSettingsSig = sSig;
         renderChooserVisit(settings);
         const brandName = typeof settings.brand_name === "string" && settings.brand_name.trim()
           ? settings.brand_name.trim()
@@ -1422,6 +1497,9 @@
 
       function applyNavItems(items) {
         if (!navLinksEl || !Array.isArray(items) || !items.length) return;
+        const nSig = sigOf(items);
+        if (nSig && nSig === lastNavSig) return;
+        lastNavSig = nSig;
         const kindHref = {
           home: "/",
           shop: "/shop",
@@ -1454,38 +1532,98 @@
         });
       }
 
-      function refreshProducts() {
+      function applyProductsList(list) {
+        if (!Array.isArray(list) || !list.length) return;
+        productsCache = list;
+
+        const featured = list
+          .filter((p) => p && p.published !== false && p.featured)
+          .sort((a, b) => (a.hero_order || a.slide || 0) - (b.hero_order || b.slide || 0))
+          .slice(0, 6);
+
+        if (featured.length) {
+          const nextSlides = featured.map(productToSlide);
+          if (slideSignature(nextSlides) !== slideSignature(activeSlides)) {
+            buildSlides(nextSlides, false);
+          }
+        }
+
+        if (chooserOpen && activeChooserSlide !== null) {
+          renderChooserContent(activeChooserSlide);
+        }
+      }
+
+      function refreshProducts(forceRefresh = false) {
         if (!dataLayer || typeof dataLayer.getProducts !== "function") return;
-        dataLayer.getProducts().then((list) => {
-          if (!Array.isArray(list) || !list.length) return;
-          productsCache = list;
-
-          const featured = list
-            .filter((p) => p && p.published !== false && p.featured)
-            .sort((a, b) => (a.hero_order || a.slide || 0) - (b.hero_order || b.slide || 0))
-            .slice(0, 6);
-
-          if (featured.length) {
-            const nextSlides = featured.map(productToSlide);
-            if (slideSignature(nextSlides) !== slideSignature(activeSlides)) {
-              buildSlides(nextSlides, false);
+        if (productsFetchInFlight && !forceRefresh) return;
+        productsFetchInFlight = true;
+        if (forceRefresh || productsFetchState !== "loaded") {
+          const curProduct = activeChooserSlide !== null ? getProductForSlide(activeChooserSlide) : null;
+          if (!hasLiveLinks(curProduct)) {
+            productsFetchState = "loading";
+            if (chooserOpen && activeChooserSlide !== null) {
+              renderChooserContent(activeChooserSlide);
             }
           }
+        }
 
+        dataLayer.getProducts({
+          forceRefresh: Boolean(forceRefresh),
+          onUpdate: (fresh) => {
+            productsFetchState = "loaded";
+            applyProductsList(fresh);
+          }
+        }).then((list) => {
+          productsFetchInFlight = false;
+          const anyLive = Array.isArray(list) && list.some(hasLiveLinks);
+          productsFetchState = anyLive ? "loaded" : (productsFetchState === "loaded" ? "loaded" : "error");
+          if (Array.isArray(list) && list.length) {
+            applyProductsList(list);
+          } else if (chooserOpen && activeChooserSlide !== null) {
+            renderChooserContent(activeChooserSlide);
+          }
+        }).catch(() => {
+          productsFetchInFlight = false;
+          productsFetchState = "error";
           if (chooserOpen && activeChooserSlide !== null) {
             renderChooserContent(activeChooserSlide);
           }
-        }).catch(() => {});
+        });
       }
+
+      window.__retryProductsLoad = () => {
+        refreshProducts(true);
+      };
 
       window.__attachDataLayer = (layer) => {
         dataLayer = layer;
-        refreshProducts();
+
+        // Hydrate synchronously from persistent localStorage cache or defaults (zero wait).
+        if (typeof layer.getCachedProducts === "function") {
+          const cachedP = layer.getCachedProducts();
+          if (cachedP && Array.isArray(cachedP.data) && cachedP.data.length) {
+            applyProductsList(cachedP.data);
+            if (cachedP.fromCache && cachedP.data.some(hasLiveLinks)) {
+              productsFetchState = "loaded";
+            }
+          }
+        }
+        if (typeof layer.getCachedSettings === "function") {
+          const cachedS = layer.getCachedSettings();
+          if (cachedS && cachedS.data) applySettingsToNav(cachedS.data);
+        }
+        if (typeof layer.getCachedNav === "function") {
+          const cachedN = layer.getCachedNav();
+          if (cachedN && Array.isArray(cachedN.data)) applyNavItems(cachedN.data);
+        }
+
+        refreshProducts(false);
+
         if (typeof layer.getSettings === "function") {
-          layer.getSettings().then(applySettingsToNav).catch(() => {});
+          layer.getSettings({ onUpdate: applySettingsToNav }).then(applySettingsToNav).catch(() => {});
         }
         if (typeof layer.getNav === "function") {
-          layer.getNav().then(applyNavItems).catch(() => {});
+          layer.getNav({ onUpdate: applyNavItems }).then(applyNavItems).catch(() => {});
         }
         if (navSearchBtn && typeof layer.openSearch === "function") {
           navSearchBtn.addEventListener("click", () => layer.openSearch(navSearchBtn));
@@ -1516,12 +1654,9 @@
       window.addEventListener("hashchange", checkAdminHash);
 
       navCtaEl.addEventListener("click", (e) => {
-        e.preventDefault();
-        if (flyActive || chooserOpen) return;
-        clearQueuedStep();
-        stopAutoplay();
-        refreshProducts();
-        openChooser(current, navCtaEl);
+        if (e && e._heroHandled) return;
+        if (e) e._heroHandled = true;
+        triggerWhereToBuy(navCtaEl, e);
       });
 
       const K = 2302;
@@ -1801,7 +1936,7 @@
           }
         };
 
-        const timeoutId = setTimeout(finish, 2500);
+        const timeoutId = setTimeout(finish, 1500);
         const settle = () => {
           clearTimeout(timeoutId);
           finish();
@@ -1992,10 +2127,51 @@
         chooserSubtitle.appendChild(strong);
 
         chooserList.innerHTML = "";
+
+        const liveAvailable = hasLiveLinks(product);
+        const isLiveOrigin = Boolean(window.location && /^https?:$/i.test(window.location.protocol || ""));
+        const hasModuleBootstrap = Boolean(
+          typeof document.querySelector === "function" &&
+          document.querySelector('script[type="module"]')
+        );
+        const awaitingModule = productsFetchState === "idle" && !dataLayer && isLiveOrigin && hasModuleBootstrap;
+        if ((productsFetchState === "loading" || awaitingModule) && !liveAvailable) {
+          const msg = document.createElement("p");
+          msg.className = "mp-loading";
+          msg.setAttribute("role", "status");
+          msg.textContent = "Loading marketplaces...";
+          chooserList.appendChild(msg);
+          return;
+        }
+
+        if (productsFetchState === "error" && !liveAvailable) {
+          const box = document.createElement("div");
+          box.className = "mp-error-box";
+          box.setAttribute("role", "alert");
+          const msg = document.createElement("p");
+          msg.style.margin = "0";
+          msg.textContent = "Could not load store links right now.";
+          const retryBtn = document.createElement("button");
+          retryBtn.type = "button";
+          retryBtn.className = "mp-retry-btn";
+          retryBtn.textContent = "Retry";
+          retryBtn.addEventListener("click", () => {
+            if (!dataLayer) {
+              window.location.reload();
+              return;
+            }
+            refreshProducts(true);
+          });
+          box.append(msg, retryBtn);
+          chooserList.appendChild(box);
+          return;
+        }
+
         const links = (product && product.links) || {};
         for (const mp of MARKETPLACES) {
           const url = typeof links[mp.key] === "string" ? links[mp.key].trim() : "";
-          if (!url) continue;
+          if (!url || !/^https:\/\//i.test(url)) continue;
+          if (productsFetchState === "loaded" && /REPLACE_ME/i.test(url)) continue;
 
           const a = document.createElement("a");
           a.className = "mp-btn";
@@ -2017,12 +2193,42 @@
           });
           chooserList.appendChild(a);
         }
+
+        if (!chooserList.children.length) {
+          const none = document.createElement("p");
+          none.className = "chooser-visit";
+          none.style.marginTop = "0";
+          none.style.borderTop = "none";
+          none.textContent = "Marketplace links for this craft are not listed yet.";
+          chooserList.appendChild(none);
+        }
       }
+
+      let moduleWaitTimer = 0;
 
       function openChooser(slideIdx, triggerEl) {
         activeChooserSlide = slideIdx;
         renderChooserContent(slideIdx);
         refreshProducts();
+
+        if (moduleWaitTimer) {
+          clearTimeout(moduleWaitTimer);
+          moduleWaitTimer = 0;
+        }
+        const isLiveOrigin = Boolean(window.location && /^https?:$/i.test(window.location.protocol || ""));
+        const hasModuleBootstrap = Boolean(
+          typeof document.querySelector === "function" &&
+          document.querySelector('script[type="module"]')
+        );
+        if (!dataLayer && isLiveOrigin && hasModuleBootstrap) {
+          moduleWaitTimer = setTimeout(() => {
+            moduleWaitTimer = 0;
+            if (!dataLayer && chooserOpen && activeChooserSlide !== null) {
+              productsFetchState = "error";
+              renderChooserContent(activeChooserSlide);
+            }
+          }, 4000);
+        }
 
         chooserOpen = true;
         lastFocusTrigger = triggerEl || document.activeElement;
@@ -2035,7 +2241,7 @@
         void chooserEl.offsetWidth;
         chooserEl.classList.add("is-open");
 
-        const firstFocusable = chooserList.querySelector(".mp-btn") || chooserCloseBtn;
+        const firstFocusable = chooserList.querySelector(".mp-btn, .mp-retry-btn") || chooserCloseBtn;
         if (firstFocusable && typeof firstFocusable.focus === "function") {
           firstFocusable.focus({ preventScroll: true });
         }
@@ -2073,14 +2279,21 @@
       }
 
       function flyToPill(slideIdx, triggerEl) {
-        const prodImg = slideEls[slideIdx].querySelector(".product-img");
-        if (!prodImg) {
+        const prodImg = slideEls[slideIdx] && slideEls[slideIdx].querySelector(".product-img");
+        const imgUnloaded = !prodImg || prodImg.complete === false || (typeof prodImg.naturalWidth === "number" && prodImg.naturalWidth === 0);
+        if (!prodImg || imgUnloaded || !navCtaEl || typeof navCtaEl.getBoundingClientRect !== "function") {
           openChooser(slideIdx, triggerEl);
           return;
         }
 
-        const prodRect = prodImg.getBoundingClientRect();
-        const pillRect = navCtaEl.getBoundingClientRect();
+        let prodRect, pillRect;
+        try {
+          prodRect = prodImg.getBoundingClientRect();
+          pillRect = navCtaEl.getBoundingClientRect();
+        } catch {
+          openChooser(slideIdx, triggerEl);
+          return;
+        }
         if (!prodRect.width || !prodRect.height || !pillRect.height) {
           openChooser(slideIdx, triggerEl);
           return;
@@ -2089,63 +2302,91 @@
         flyActive = true;
         stopAutoplay();
 
-        const flyEl = document.createElement("div");
-        flyEl.className = "fly-product";
-        flyEl.style.width = `${prodRect.width}px`;
-        flyEl.style.height = `${prodRect.height}px`;
+        let flyEl = null;
+        let finished = false;
+        let safetyTimer = 0;
 
-        const flyImg = document.createElement("img");
-        flyImg.src = prodImg.currentSrc || prodImg.src;
-        flyImg.alt = "";
-        flyEl.appendChild(flyImg);
-        document.body.appendChild(flyEl);
-
-        const sx = prodRect.left + prodRect.width / 2;
-        const sy = prodRect.top + prodRect.height / 2;
-        const ex = pillRect.left + pillRect.width / 2;
-        const ey = pillRect.top + 0.55 * pillRect.height;
-        const cx = sx + 0.8 * (ex - sx);
-        const cy = Math.max(6, ey - 80);
-        const end = (0.95 * pillRect.height) / prodRect.height;
-        const rotDir = ex >= sx ? 1 : -1;
-        const hw = prodRect.width / 2;
-        const hh = prodRect.height / 2;
-        const DURATION = 1050;
-        const startTime = performance.now();
-
-        function stepFlight(now) {
-          const p = Math.min(1, (now - startTime) / DURATION);
-          const t = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-          const inv = 1 - t;
-
-          const bx = inv * inv * sx + 2 * inv * t * cx + t * t * ex;
-          const by = inv * inv * sy + 2 * inv * t * cy + t * t * ey;
-          const lift = p < 0.14 ? 1 + 0.06 * Math.sin((p / 0.14) * (Math.PI / 2)) : 1.06;
-          const scale = lift * (1 + (end - 1) * Math.pow(t, 0.6));
-          const rot = rotDir * 14 * Math.sin(Math.PI * t);
-          const opacity = p > 0.9 ? Math.max(0, (1 - p) / 0.1) : 1;
-
-          flyEl.style.transform = `translate3d(${bx - hw}px,${by - hh}px,0) rotate(${rot}deg) scale(${scale})`;
-          flyEl.style.opacity = String(opacity);
-
-          if (p >= 1) {
+        const finishFlight = () => {
+          if (finished) return;
+          finished = true;
+          if (safetyTimer) {
+            clearTimeout(safetyTimer);
+            safetyTimer = 0;
+          }
+          if (flyEl && typeof flyEl.remove === "function") {
             flyEl.remove();
-            flyActive = false;
-            squishPill();
-            openChooser(slideIdx, triggerEl);
-            return false;
           }
-          return true;
-        }
+          flyActive = false;
+          try { squishPill(); } catch {}
+          openChooser(slideIdx, triggerEl);
+        };
 
-        function tickFlight(now) {
-          if (stepFlight(now)) {
-            requestAnimationFrame(tickFlight);
+        try {
+          flyEl = document.createElement("div");
+          flyEl.className = "fly-product";
+          flyEl.style.width = `${prodRect.width}px`;
+          flyEl.style.height = `${prodRect.height}px`;
+
+          const flyImg = document.createElement("img");
+          flyImg.src = prodImg.currentSrc || prodImg.src;
+          flyImg.alt = "";
+          flyEl.appendChild(flyImg);
+          document.body.appendChild(flyEl);
+
+          const sx = prodRect.left + prodRect.width / 2;
+          const sy = prodRect.top + prodRect.height / 2;
+          const ex = pillRect.left + pillRect.width / 2;
+          const ey = pillRect.top + 0.55 * pillRect.height;
+          const cx = sx + 0.8 * (ex - sx);
+          const cy = Math.max(6, ey - 80);
+          const end = (0.95 * pillRect.height) / prodRect.height;
+          const rotDir = ex >= sx ? 1 : -1;
+          const hw = prodRect.width / 2;
+          const hh = prodRect.height / 2;
+          const DURATION = 1050;
+          const startTime = performance.now();
+
+          // Hard cap so cart-flight can never block opening the chooser past 1.2s.
+          safetyTimer = setTimeout(finishFlight, 1200);
+
+          function stepFlight(now) {
+            if (finished) return false;
+            const p = Math.min(1, (now - startTime) / DURATION);
+            const t = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+            const inv = 1 - t;
+
+            const bx = inv * inv * sx + 2 * inv * t * cx + t * t * ex;
+            const by = inv * inv * sy + 2 * inv * t * cy + t * t * ey;
+            const lift = p < 0.14 ? 1 + 0.06 * Math.sin((p / 0.14) * (Math.PI / 2)) : 1.06;
+            const scale = lift * (1 + (end - 1) * Math.pow(t, 0.6));
+            const rot = rotDir * 14 * Math.sin(Math.PI * t);
+            const opacity = p > 0.9 ? Math.max(0, (1 - p) / 0.1) : 1;
+
+            flyEl.style.transform = `translate3d(${bx - hw}px,${by - hh}px,0) rotate(${rot}deg) scale(${scale})`;
+            flyEl.style.opacity = String(opacity);
+
+            if (p >= 1) {
+              finishFlight();
+              return false;
+            }
+            return true;
           }
-        }
 
-        stepFlight(startTime);
-        requestAnimationFrame(tickFlight);
+          function tickFlight(now) {
+            try {
+              if (stepFlight(now)) {
+                requestAnimationFrame(tickFlight);
+              }
+            } catch {
+              finishFlight();
+            }
+          }
+
+          stepFlight(startTime);
+          requestAnimationFrame(tickFlight);
+        } catch {
+          finishFlight();
+        }
       }
 
       chooserCloseBtn.addEventListener("click", closeChooser);
@@ -2231,7 +2472,8 @@
         go(current + 1, 1);
       });
 
-      hero.addEventListener("click", () => {
+      hero.addEventListener("click", (e) => {
+        if (e && e._heroHandled) return;
         restartAutoplay();
       });
 
@@ -2286,12 +2528,20 @@
       let tStartX = 0;
       let tStartY = 0;
       let tTracking = false;
+      let tStartedInteractive = false;
 
       window.addEventListener("touchstart", (e) => {
         if (chooserOpen || flyActive || overlayOpen) {
           tTracking = false;
+          tStartedInteractive = false;
           return;
         }
+        const target = e.target;
+        tStartedInteractive = Boolean(
+          target &&
+          typeof target.closest === "function" &&
+          target.closest('a, button, input, select, textarea, [role="button"], [role="tab"]')
+        );
         if (e.touches.length === 1) {
           tStartX = e.touches[0].clientX;
           tStartY = e.touches[0].clientY;
@@ -2302,13 +2552,19 @@
       }, { passive: true });
 
       window.addEventListener("touchmove", (e) => {
-        if (chooserOpen || overlayOpen) return;
+        if (chooserOpen || overlayOpen || tStartedInteractive) return;
+        if (tTracking && e.touches && e.touches.length === 1) {
+          const dx = e.touches[0].clientX - tStartX;
+          const dy = e.touches[0].clientY - tStartY;
+          if (Math.hypot(dx, dy) < 10) return;
+        }
         e.preventDefault();
       }, { passive: false });
 
       window.addEventListener("touchend", (e) => {
         if (chooserOpen || flyActive || overlayOpen || !tTracking || !e.changedTouches.length) return;
         tTracking = false;
+        tStartedInteractive = false;
         const touch = e.changedTouches[0];
         const dx = touch.clientX - tStartX;
         const dy = touch.clientY - tStartY;
@@ -2379,46 +2635,69 @@
     })();
   </script>
   <script type="module">
-    import { getProducts, getCategories, getSettings, getNav, trackMarketplaceClick } from "./data.js";
-    import { mountSearchOverlay } from "./shared/search.js";
-    import { mountMobileNavSheet, setPageMeta, renderBrandLockup, applyBrandHead, mountGlobalFeedback } from "./shared/chrome.js";
-
-    mountGlobalFeedback();
-
-    let searchOverlay = null;
-    let mobileSheet = null;
-    const syncOverlay = () => {
-      if (typeof window.__heroOverlayState === "function") {
-        window.__heroOverlayState(Boolean((searchOverlay && searchOverlay.isOpen()) || (mobileSheet && mobileSheet.isOpen())));
-      }
-    };
-
-    searchOverlay = mountSearchOverlay({
+    import {
       getProducts,
       getCategories,
-      isBlocked: () => Boolean((window.__isHeroBusy && window.__isHeroBusy()) || (mobileSheet && mobileSheet.isOpen())),
-      onOpenChange: syncOverlay
-    });
+      getSettings,
+      getNav,
+      getCachedProducts,
+      getCachedSettings,
+      getCachedNav,
+      hasLiveProductLinks,
+      dataSignature,
+      trackMarketplaceClick
+    } from "./data.js";
+    import { mountSearchOverlay } from "./shared/search.js";
+    import { mountMobileNavSheet, setPageMeta, renderBrandLockup, applyBrandHead, mountGlobalFeedback } from "./shared/chrome.js";
+    import { initResilience, showRecoveryBanner } from "./shared/resilience.js";
 
-    mobileSheet = mountMobileNavSheet({
-      getNavFn: getNav,
-      getSettingsFn: getSettings,
-      currentPath: "/",
-      onOpenChange: syncOverlay
-    });
+    initResilience();
 
-    if (typeof window.__attachDataLayer === "function") {
-      window.__attachDataLayer({
+    try {
+      mountGlobalFeedback();
+
+      let searchOverlay = null;
+      let mobileSheet = null;
+      const syncOverlay = () => {
+        if (typeof window.__heroOverlayState === "function") {
+          window.__heroOverlayState(Boolean((searchOverlay && searchOverlay.isOpen()) || (mobileSheet && mobileSheet.isOpen())));
+        }
+      };
+
+      searchOverlay = mountSearchOverlay({
         getProducts,
-        getSettings,
-        getNav,
-        trackMarketplaceClick,
-        setPageMeta,
-        renderBrandLockup,
-        applyBrandHead,
-        openSearch: (btn) => searchOverlay.open(btn),
-        openMobileNav: (btn) => mobileSheet.open(btn)
+        getCategories,
+        isBlocked: () => Boolean((window.__isHeroBusy && window.__isHeroBusy()) || (mobileSheet && mobileSheet.isOpen())),
+        onOpenChange: syncOverlay
       });
+
+      mobileSheet = mountMobileNavSheet({
+        getNavFn: getNav,
+        getSettingsFn: getSettings,
+        currentPath: "/",
+        onOpenChange: syncOverlay
+      });
+
+      if (typeof window.__attachDataLayer === "function") {
+        window.__attachDataLayer({
+          getProducts,
+          getSettings,
+          getNav,
+          getCachedProducts,
+          getCachedSettings,
+          getCachedNav,
+          hasLiveProductLinks,
+          dataSignature,
+          trackMarketplaceClick,
+          setPageMeta,
+          renderBrandLockup,
+          applyBrandHead,
+          openSearch: (btn) => searchOverlay.open(btn),
+          openMobileNav: (btn) => mobileSheet.open(btn)
+        });
+      }
+    } catch {
+      showRecoveryBanner("Something went wrong. Tap to reload");
     }
   </script>
 </body>

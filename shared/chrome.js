@@ -3,12 +3,16 @@ import {
   getCategories,
   getSettings,
   getNav,
+  getCachedSettings,
+  getCachedNav,
+  dataSignature,
   resolveNavHref,
   validateOptionalUrl,
   subscribeFetchActivity,
   subscribeFallbackNotice
 } from "../data.js";
 import { mountSearchOverlay } from "./search.js";
+import { initResilience } from "./resilience.js";
 
 const lockupObservers = typeof WeakMap !== "undefined" ? new WeakMap() : null;
 let feedbackMounted = false;
@@ -278,8 +282,12 @@ export function mountMobileNavSheet({ getNavFn = getNav, getSettingsFn = getSett
   let lastTrigger = null;
   let prevDocOverflow = "";
 
-  async function syncContent() {
-    const [items, settings] = await Promise.all([getNavFn(), getSettingsFn()]);
+  let lastSig = "";
+
+  function renderSheetContent(items, settings) {
+    const sig = dataSignature({ items, settings });
+    if (sig === lastSig) return;
+    lastSig = sig;
     renderBrandLockup(brand, settings, { sizePx: 34 });
 
     linksWrap.textContent = "";
@@ -299,6 +307,13 @@ export function mountMobileNavSheet({ getNavFn = getNav, getSettingsFn = getSett
       a.addEventListener("click", () => close());
       linksWrap.appendChild(a);
     }
+  }
+
+  function syncContent() {
+    renderSheetContent(getCachedNav().data, getCachedSettings().data);
+    Promise.all([getNavFn(), getSettingsFn()])
+      .then(([items, settings]) => renderSheetContent(items, settings))
+      .catch(() => {});
   }
 
   function open(triggerEl) {
@@ -360,7 +375,8 @@ export function mountMobileNavSheet({ getNavFn = getNav, getSettingsFn = getSett
   return { open, close, isOpen: () => openState };
 }
 
-export async function mountPageChrome({ navEl, footerEl, currentPath, onWhereToBuy, onOverlayChange } = {}) {
+export function mountPageChrome({ navEl, footerEl, currentPath, onWhereToBuy, onOverlayChange } = {}) {
+  initResilience();
   const pathNow = currentPath || window.location.pathname;
   let searchOverlay = null;
   let mobileSheet = null;
@@ -466,122 +482,148 @@ export async function mountPageChrome({ navEl, footerEl, currentPath, onWhereToB
     navEl.appendChild(inner);
   }
 
-  const [settings, navItems] = await Promise.all([getSettings(), getNav()]);
-  applyBrandHead(settings);
+  let lastChromeSig = "";
 
-  if (logoEl && linksEl) {
-    logoEl.removeAttribute("aria-label");
-    renderBrandLockup(logoEl, settings, { sizePx: 44 });
+  function applyChromeData(settings, navItems) {
+    const sig = dataSignature({ settings, navItems });
+    if (sig === lastChromeSig) return;
+    lastChromeSig = sig;
+    applyBrandHead(settings);
 
-    linksEl.textContent = "";
-    for (const item of navItems) {
-      if (!item || item.visible === false) continue;
-      const href = resolveNavHref(item);
-      if (!href || href === "#") continue;
-      const a = document.createElement("a");
-      a.href = href;
-      a.textContent = String(item.label || "").trim();
-      if (href.startsWith("https://")) {
+    if (logoEl && linksEl) {
+      logoEl.removeAttribute("aria-label");
+      renderBrandLockup(logoEl, settings, { sizePx: 44 });
+
+      linksEl.textContent = "";
+      for (const item of navItems) {
+        if (!item || item.visible === false) continue;
+        const href = resolveNavHref(item);
+        if (!href || href === "#") continue;
+        const a = document.createElement("a");
+        a.href = href;
+        a.textContent = String(item.label || "").trim();
+        if (href.startsWith("https://")) {
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+        } else if (isCurrentRoute(href, pathNow)) {
+          a.setAttribute("aria-current", "page");
+        }
+        linksEl.appendChild(a);
+      }
+    }
+
+    if (footerEl) {
+      footerEl.className = "site-footer";
+      footerEl.textContent = "";
+      const inner = document.createElement("div");
+      inner.className = "footer-inner";
+
+      const col1 = document.createElement("div");
+      const footerBrand = document.createElement("div");
+      footerBrand.className = "footer-brand";
+      renderBrandLockup(footerBrand, settings, { sizePx: 40 });
+      col1.appendChild(footerBrand);
+      if (settings.tagline) {
+        col1.appendChild(Object.assign(document.createElement("p"), {
+          className: "footer-tagline",
+          textContent: settings.tagline
+        }));
+      }
+      if (settings.address) {
+        col1.appendChild(Object.assign(document.createElement("p"), {
+          className: "footer-address",
+          textContent: settings.address
+        }));
+      }
+
+      const col2 = document.createElement("div");
+      col2.appendChild(Object.assign(document.createElement("div"), {
+        className: "footer-heading",
+        textContent: "Explore"
+      }));
+      const quick = document.createElement("nav");
+      quick.className = "footer-links";
+      quick.setAttribute("aria-label", "Footer navigation");
+      for (const item of navItems) {
+        if (!item || item.visible === false) continue;
+        const href = resolveNavHref(item);
+        if (!href || href === "#") continue;
+        const a = document.createElement("a");
+        a.href = href;
+        a.textContent = String(item.label || "").trim();
+        if (href.startsWith("https://")) {
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+        }
+        quick.appendChild(a);
+      }
+      col2.appendChild(quick);
+
+      const col3 = document.createElement("div");
+      col3.appendChild(Object.assign(document.createElement("div"), {
+        className: "footer-heading",
+        textContent: "Connect"
+      }));
+      const socials = document.createElement("div");
+      socials.className = "footer-links";
+      const addSocial = (label, url) => {
+        const check = validateOptionalUrl(url);
+        if (!check.ok || !check.url) return;
+        const a = document.createElement("a");
+        a.href = check.url;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
-      } else if (isCurrentRoute(href, pathNow)) {
-        a.setAttribute("aria-current", "page");
+        a.textContent = label;
+        socials.appendChild(a);
+      };
+      addSocial("Facebook", settings.facebook_url);
+      addSocial("Messenger", settings.messenger_url);
+      addSocial("View Map", settings.map_url);
+      if (settings.phone) {
+        const tel = document.createElement("a");
+        tel.href = `tel:${settings.phone.replace(/[^\d+()-]/g, "")}`;
+        tel.textContent = settings.phone;
+        socials.appendChild(tel);
       }
-      linksEl.appendChild(a);
+      if (settings.email) {
+        const mail = document.createElement("a");
+        mail.href = `mailto:${settings.email.trim()}`;
+        mail.textContent = settings.email.trim();
+        socials.appendChild(mail);
+      }
+      col3.appendChild(socials);
+
+      inner.append(col1, col2, col3);
+      footerEl.appendChild(inner);
+
+      if (settings.affiliate_note) {
+        const bottom = document.createElement("div");
+        bottom.className = "footer-bottom";
+        bottom.textContent = settings.affiliate_note;
+        footerEl.appendChild(bottom);
+      }
     }
   }
 
-  if (footerEl) {
-    footerEl.className = "site-footer";
-    footerEl.textContent = "";
-    const inner = document.createElement("div");
-    inner.className = "footer-inner";
+  // Paint immediately from persistent cache or built-in defaults (zero network wait).
+  const initialSettings = getCachedSettings().data;
+  const initialNav = getCachedNav().data;
+  let latestSettings = initialSettings;
+  let latestNav = initialNav;
+  applyChromeData(initialSettings, initialNav);
 
-    const col1 = document.createElement("div");
-    const footerBrand = document.createElement("div");
-    footerBrand.className = "footer-brand";
-    renderBrandLockup(footerBrand, settings, { sizePx: 40 });
-    col1.appendChild(footerBrand);
-    if (settings.tagline) {
-      col1.appendChild(Object.assign(document.createElement("p"), {
-        className: "footer-tagline",
-        textContent: settings.tagline
-      }));
-    }
-    if (settings.address) {
-      col1.appendChild(Object.assign(document.createElement("p"), {
-        className: "footer-address",
-        textContent: settings.address
-      }));
-    }
+  // Revalidate in background and re-render only if data actually changed.
+  const ready = Promise.all([
+    getSettings({ onUpdate: (fresh) => { latestSettings = fresh || latestSettings; applyChromeData(latestSettings, latestNav); } }),
+    getNav({ onUpdate: (fresh) => { latestNav = fresh || latestNav; applyChromeData(latestSettings, latestNav); } })
+  ])
+    .then(([freshSettings, freshNav]) => {
+      latestSettings = freshSettings || latestSettings;
+      latestNav = freshNav || latestNav;
+      applyChromeData(latestSettings, latestNav);
+      return { settings: latestSettings, navItems: latestNav };
+    })
+    .catch(() => ({ settings: latestSettings, navItems: latestNav }));
 
-    const col2 = document.createElement("div");
-    col2.appendChild(Object.assign(document.createElement("div"), {
-      className: "footer-heading",
-      textContent: "Explore"
-    }));
-    const quick = document.createElement("nav");
-    quick.className = "footer-links";
-    quick.setAttribute("aria-label", "Footer navigation");
-    for (const item of navItems) {
-      if (!item || item.visible === false) continue;
-      const href = resolveNavHref(item);
-      if (!href || href === "#") continue;
-      const a = document.createElement("a");
-      a.href = href;
-      a.textContent = String(item.label || "").trim();
-      if (href.startsWith("https://")) {
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-      }
-      quick.appendChild(a);
-    }
-    col2.appendChild(quick);
-
-    const col3 = document.createElement("div");
-    col3.appendChild(Object.assign(document.createElement("div"), {
-      className: "footer-heading",
-      textContent: "Connect"
-    }));
-    const socials = document.createElement("div");
-    socials.className = "footer-links";
-    const addSocial = (label, url) => {
-      const check = validateOptionalUrl(url);
-      if (!check.ok || !check.url) return;
-      const a = document.createElement("a");
-      a.href = check.url;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      a.textContent = label;
-      socials.appendChild(a);
-    };
-    addSocial("Facebook", settings.facebook_url);
-    addSocial("Messenger", settings.messenger_url);
-    addSocial("View Map", settings.map_url);
-    if (settings.phone) {
-      const tel = document.createElement("a");
-      tel.href = `tel:${settings.phone.replace(/[^\d+()-]/g, "")}`;
-      tel.textContent = settings.phone;
-      socials.appendChild(tel);
-    }
-    if (settings.email) {
-      const mail = document.createElement("a");
-      mail.href = `mailto:${settings.email.trim()}`;
-      mail.textContent = settings.email.trim();
-      socials.appendChild(mail);
-    }
-    col3.appendChild(socials);
-
-    inner.append(col1, col2, col3);
-    footerEl.appendChild(inner);
-
-    if (settings.affiliate_note) {
-      const bottom = document.createElement("div");
-      bottom.className = "footer-bottom";
-      bottom.textContent = settings.affiliate_note;
-      footerEl.appendChild(bottom);
-    }
-  }
-
-  return { settings, navItems, searchOverlay, mobileSheet };
+  return { settings: initialSettings, navItems: initialNav, searchOverlay, mobileSheet, ready };
 }

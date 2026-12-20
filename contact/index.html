@@ -35,10 +35,11 @@
 
   <script src="/products.js"></script>
   <script type="module">
-    import { getPage, validateOptionalUrl } from "/data.js";
+    import { getPage, getCachedPage, getCachedSettings, dataSignature, validateOptionalUrl } from "/data.js";
     import { renderRichText } from "/richtext.js";
     import { mountPageChrome, setPageMeta } from "/shared/chrome.js";
     import { mountSmartImage, createEditorialSkeleton } from "/shared/media.js";
+    import { runSafeInit } from "/shared/resilience.js";
 
     const navEl = document.getElementById("site-nav");
     const footerEl = document.getElementById("site-footer");
@@ -47,36 +48,7 @@
     const bodyEl = document.getElementById("contact-body");
     const factsEl = document.getElementById("contact-facts");
 
-    bodyEl.appendChild(createEditorialSkeleton());
-
-    const [chrome, page] = await Promise.all([
-      mountPageChrome({ navEl, footerEl, currentPath: "/contact" }),
-      getPage("contact")
-    ]);
-
-    const settings = chrome.settings || {};
-    const brandName = settings.brand_name || "Angels Woodcraft";
-    const heading = (page && page.title) || "Visit Us";
-    const bodyText = (page && page.body) || "";
-
-    titleEl.textContent = heading;
-    const coverCheck = validateOptionalUrl(page && page.cover_url, { allowRelative: true });
-    if (coverCheck.ok && coverCheck.url) {
-      coverWrapEl.textContent = "";
-      coverWrapEl.hidden = false;
-      mountSmartImage(coverWrapEl, {
-        src: coverCheck.url,
-        alt: heading,
-        width: 760,
-        height: 400,
-        eager: true,
-        imgClass: "editorial-cover",
-        retryable: true
-      });
-    }
-
-    bodyEl.textContent = "";
-    bodyEl.appendChild(renderRichText(bodyText));
+    let lastSig = "";
 
     function addFact(label, valueNode) {
       const row = document.createElement("div");
@@ -91,67 +63,124 @@
       factsEl.appendChild(row);
     }
 
-    if (settings.address && settings.address.trim()) {
-      addFact("Address", document.createTextNode(settings.address.trim()));
-    }
-    if (settings.hours && settings.hours.trim()) {
-      addFact("Hours", document.createTextNode(settings.hours.trim()));
-    }
-    if (settings.phone && settings.phone.trim()) {
-      const a = document.createElement("a");
-      a.href = `tel:${settings.phone.trim().replace(/[^\d+()-]/g, "")}`;
-      a.textContent = settings.phone.trim();
-      addFact("Phone", a);
-    }
-    if (settings.email && settings.email.trim()) {
-      const a = document.createElement("a");
-      a.href = `mailto:${settings.email.trim()}`;
-      a.textContent = settings.email.trim();
-      addFact("Email", a);
+    function renderContact(page, settings) {
+      const sig = dataSignature({ page, settings });
+      if (sig === lastSig) return;
+      lastSig = sig;
+
+      const s = settings || {};
+      const brandName = s.brand_name || "Angels Woodcraft";
+      const heading = (page && page.title) || "Visit Us";
+      const bodyText = (page && page.body) || "";
+
+      titleEl.textContent = heading;
+      const coverCheck = validateOptionalUrl(page && page.cover_url, { allowRelative: true });
+      if (coverCheck.ok && coverCheck.url) {
+        coverWrapEl.textContent = "";
+        coverWrapEl.hidden = false;
+        mountSmartImage(coverWrapEl, {
+          src: coverCheck.url,
+          alt: heading,
+          width: 760,
+          height: 400,
+          eager: true,
+          imgClass: "editorial-cover",
+          retryable: true
+        });
+      } else {
+        coverWrapEl.textContent = "";
+        coverWrapEl.hidden = true;
+      }
+
+      bodyEl.textContent = "";
+      bodyEl.appendChild(renderRichText(bodyText));
+
+      factsEl.textContent = "";
+      if (s.address && s.address.trim()) {
+        addFact("Address", document.createTextNode(s.address.trim()));
+      }
+      if (s.hours && s.hours.trim()) {
+        addFact("Hours", document.createTextNode(s.hours.trim()));
+      }
+      if (s.phone && s.phone.trim()) {
+        const a = document.createElement("a");
+        a.href = `tel:${s.phone.trim().replace(/[^\d+()-]/g, "")}`;
+        a.textContent = s.phone.trim();
+        addFact("Phone", a);
+      }
+      if (s.email && s.email.trim()) {
+        const a = document.createElement("a");
+        a.href = `mailto:${s.email.trim()}`;
+        a.textContent = s.email.trim();
+        addFact("Email", a);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "fact-actions";
+      const fbCheck = validateOptionalUrl(s.facebook_url);
+      if (fbCheck.ok && fbCheck.url) {
+        const fb = document.createElement("a");
+        fb.className = "btn-pill line";
+        fb.href = fbCheck.url;
+        fb.target = "_blank";
+        fb.rel = "noopener noreferrer";
+        fb.textContent = "Facebook";
+        actions.appendChild(fb);
+      }
+      const msgCheck = validateOptionalUrl(s.messenger_url);
+      if (msgCheck.ok && msgCheck.url) {
+        const msg = document.createElement("a");
+        msg.className = "btn-pill line";
+        msg.href = msgCheck.url;
+        msg.target = "_blank";
+        msg.rel = "noopener noreferrer";
+        msg.textContent = "Messenger";
+        actions.appendChild(msg);
+      }
+      const mapCheck = validateOptionalUrl(s.map_url);
+      if (mapCheck.ok && mapCheck.url) {
+        const mp = document.createElement("a");
+        mp.className = "btn-pill fill";
+        mp.href = mapCheck.url;
+        mp.target = "_blank";
+        mp.rel = "noopener noreferrer";
+        mp.textContent = "Open in Maps";
+        actions.appendChild(mp);
+      }
+
+      if (actions.children.length) factsEl.appendChild(actions);
+      factsEl.hidden = !factsEl.children.length;
+
+      setPageMeta({
+        title: `${heading} — ${brandName}`,
+        description: s.address
+          ? `Visit ${brandName} at ${s.address}.`
+          : bodyText.replace(/\s+/g, " ").trim().slice(0, 150)
+      });
     }
 
-    const actions = document.createElement("div");
-    actions.className = "fact-actions";
-    const fbCheck = validateOptionalUrl(settings.facebook_url);
-    if (fbCheck.ok && fbCheck.url) {
-      const fb = document.createElement("a");
-      fb.className = "btn-pill line";
-      fb.href = fbCheck.url;
-      fb.target = "_blank";
-      fb.rel = "noopener noreferrer";
-      fb.textContent = "Facebook";
-      actions.appendChild(fb);
-    }
-    const msgCheck = validateOptionalUrl(settings.messenger_url);
-    if (msgCheck.ok && msgCheck.url) {
-      const msg = document.createElement("a");
-      msg.className = "btn-pill line";
-      msg.href = msgCheck.url;
-      msg.target = "_blank";
-      msg.rel = "noopener noreferrer";
-      msg.textContent = "Messenger";
-      actions.appendChild(msg);
-    }
-    const mapCheck = validateOptionalUrl(settings.map_url);
-    if (mapCheck.ok && mapCheck.url) {
-      const mp = document.createElement("a");
-      mp.className = "btn-pill fill";
-      mp.href = mapCheck.url;
-      mp.target = "_blank";
-      mp.rel = "noopener noreferrer";
-      mp.textContent = "Open in Maps";
-      actions.appendChild(mp);
+    async function init() {
+      const chrome = mountPageChrome({ navEl, footerEl, currentPath: "/contact" });
+      let latestSettings = getCachedSettings().data;
+      const cachedPage = getCachedPage("contact");
+      if (cachedPage && cachedPage.data) {
+        renderContact(cachedPage.data, latestSettings);
+      } else {
+        bodyEl.appendChild(createEditorialSkeleton());
+      }
+
+      const [chromeData, page] = await Promise.all([
+        chrome.ready,
+        getPage("contact", {
+          onUpdate: (fresh) => renderContact(fresh, latestSettings)
+        })
+      ]);
+
+      latestSettings = (chromeData && chromeData.settings) || latestSettings;
+      renderContact(page, latestSettings);
     }
 
-    if (actions.children.length) factsEl.appendChild(actions);
-    if (factsEl.children.length) factsEl.hidden = false;
-
-    setPageMeta({
-      title: `${heading} — ${brandName}`,
-      description: settings.address
-        ? `Visit ${brandName} at ${settings.address}.`
-        : bodyText.replace(/\s+/g, " ").trim().slice(0, 150)
-    });
+    runSafeInit(init, { fallbackTarget: bodyEl });
   </script>
 </body>
 </html>

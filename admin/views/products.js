@@ -9,14 +9,16 @@ import {
   showToast,
   friendlyError,
   fallbackThumbSvg,
-  renderListSkeleton
+  renderListSkeleton,
+  summarizeProductLinks
 } from "../ui.js";
 
 const STATUS_TABS = [
   { key: "all", label: "All" },
   { key: "published", label: "Published" },
   { key: "draft", label: "Draft" },
-  { key: "hero", label: "In hero slider" }
+  { key: "hero", label: "In hero slider" },
+  { key: "missing_links", label: "Missing links" }
 ];
 
 export async function runThumbBackfill(onStatus) {
@@ -141,7 +143,8 @@ export function renderProductsView(container) {
       all: state.products.length,
       published: state.products.filter((p) => p.published !== false).length,
       draft: state.products.filter((p) => p.published === false).length,
-      hero: state.products.filter((p) => p.featured).length
+      hero: state.products.filter((p) => p.featured).length,
+      missing_links: state.products.filter((p) => summarizeProductLinks(p).count < 3).length
     };
   }
 
@@ -154,6 +157,7 @@ export function renderProductsView(container) {
       if (f.status === "published" && p.published === false) return false;
       if (f.status === "draft" && p.published !== false) return false;
       if (f.status === "hero" && !p.featured) return false;
+      if (f.status === "missing_links" && summarizeProductLinks(p).count >= 3) return false;
       if (f.categoryId && p.category_id !== f.categoryId) return false;
       if (q) {
         const catName = (catMap.get(p.category_id) || "").toLowerCase();
@@ -501,6 +505,29 @@ export function renderProductsView(container) {
         meta.appendChild(el("span", { class: "prod-cat" }, catMap.get(p.category_id)));
       }
 
+      const linkInfo = summarizeProductLinks(p);
+      const chipsWrap = el("div", { class: "mp-chips", "aria-label": "Marketplace links status" });
+      for (const item of linkInfo.items) {
+        const countVal = clicks[item.key] || 0;
+        const tip = item.state === "ok"
+          ? `${item.label}: valid link (${countVal} clicks)`
+          : item.state === "warn"
+            ? `${item.label}: ${item.error || item.warning || "check link"} (${countVal} clicks)`
+            : `${item.label}: empty (${countVal} clicks)`;
+        chipsWrap.appendChild(
+          el("span", { class: `mp-chip is-${item.state}`, title: tip, "aria-label": tip },
+            el("span", { class: "mp-chip-letter" }, item.short),
+            el("span", { class: "mp-chip-count" }, String(countVal))
+          )
+        );
+      }
+
+      const summaryCls = `prod-links-summary${linkInfo.count === 0 ? " is-none" : linkInfo.count === 3 ? " is-full" : ""}`;
+      const linksRow = el("div", { class: "prod-links-row" },
+        chipsWrap,
+        el("span", { class: summaryCls }, linkInfo.summaryText)
+      );
+
       const mainArea = el("a", {
         href: `#/products/${encodeURIComponent(p.id)}`,
         class: "prod-main",
@@ -515,7 +542,7 @@ export function renderProductsView(container) {
       },
       el("div", { class: "prod-title" }, p.name || "Untitled product"),
       meta,
-      el("div", { class: "prod-clicks" }, `Clicks: S ${clicks.shopee} · T ${clicks.tiktok} · L ${clicks.lazada}`)
+      linksRow
       );
 
       card.append(thumb, mainArea);

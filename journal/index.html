@@ -42,9 +42,18 @@
 
   <script src="/products.js"></script>
   <script type="module">
-    import { getPosts, getPage, validateOptionalUrl, placeholderThumbSvg } from "/data.js";
+    import {
+      getPosts,
+      getPage,
+      getCachedPosts,
+      getCachedPage,
+      dataSignature,
+      validateOptionalUrl,
+      placeholderThumbSvg
+    } from "/data.js";
     import { mountPageChrome, setPageMeta } from "/shared/chrome.js";
     import { mountSmartImage, createJournalSkeletons } from "/shared/media.js";
+    import { runSafeInit } from "/shared/resilience.js";
 
     const navEl = document.getElementById("site-nav");
     const footerEl = document.getElementById("site-footer");
@@ -53,29 +62,29 @@
     const listEl = document.getElementById("journal-list");
     const emptyEl = document.getElementById("journal-empty");
 
-    listEl.appendChild(createJournalSkeletons(3));
+    let lastSig = "";
 
-    const [chrome, page, posts] = await Promise.all([
-      mountPageChrome({ navEl, footerEl, currentPath: "/journal" }),
-      getPage("journal"),
-      getPosts({ includeDrafts: false })
-    ]);
+    function renderJournal(page, posts, brandName) {
+      const sig = dataSignature({ page, posts, brandName });
+      if (sig === lastSig) return;
+      lastSig = sig;
 
-    listEl.textContent = "";
+      if (page && page.title) headingEl.textContent = page.title;
+      if (page && page.body) introEl.textContent = page.body.split(/\r?\n/)[0] || "";
 
-    const brandName = (chrome.settings && chrome.settings.brand_name) || "Angels Woodcraft";
-    if (page && page.title) headingEl.textContent = page.title;
-    if (page && page.body) introEl.textContent = page.body.split(/\r?\n/)[0] || "";
+      setPageMeta({
+        title: `${headingEl.textContent} — ${brandName}`,
+        description: introEl.textContent || `Journal stories from ${brandName}.`
+      });
 
-    setPageMeta({
-      title: `${headingEl.textContent} — ${brandName}`,
-      description: introEl.textContent || `Journal stories from ${brandName}.`
-    });
+      listEl.textContent = "";
+      const publishedPosts = (posts || []).filter((p) => p && p.published);
+      if (!publishedPosts.length) {
+        emptyEl.hidden = false;
+        return;
+      }
 
-    const publishedPosts = (posts || []).filter((p) => p && p.published);
-    if (!publishedPosts.length) {
-      emptyEl.hidden = false;
-    } else {
+      emptyEl.hidden = true;
       publishedPosts.forEach((post, idx) => {
         const card = document.createElement("a");
         card.className = "journal-card";
@@ -120,6 +129,37 @@
         listEl.appendChild(card);
       });
     }
+
+    async function init() {
+      const chrome = mountPageChrome({ navEl, footerEl, currentPath: "/journal" });
+      let brandName = (chrome.settings && chrome.settings.brand_name) || "Angels Woodcraft";
+      let latestPage = getCachedPage("journal").data;
+      const cachedPosts = getCachedPosts();
+
+      if (cachedPosts.fromCache) {
+        renderJournal(latestPage, cachedPosts.data, brandName);
+      } else {
+        if (latestPage && latestPage.title) headingEl.textContent = latestPage.title;
+        listEl.appendChild(createJournalSkeletons(3));
+      }
+
+      const [chromeData, page, posts] = await Promise.all([
+        chrome.ready,
+        getPage("journal", {
+          onUpdate: (fresh) => { latestPage = fresh; }
+        }),
+        getPosts({
+          includeDrafts: false,
+          onUpdate: (fresh) => renderJournal(latestPage, fresh, brandName)
+        })
+      ]);
+
+      brandName = (chromeData && chromeData.settings && chromeData.settings.brand_name) || brandName;
+      latestPage = page || latestPage;
+      renderJournal(latestPage, posts, brandName);
+    }
+
+    runSafeInit(init, { fallbackTarget: listEl });
   </script>
 </body>
 </html>

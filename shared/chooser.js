@@ -1,3 +1,6 @@
+import { getCachedSettings } from "../data.js";
+import { initResilience } from "./resilience.js";
+
 const MARKETPLACES = [
   {
     key: "shopee",
@@ -16,7 +19,9 @@ const MARKETPLACES = [
   }
 ];
 
-export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange } = {}) {
+export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange, onRetry } = {}) {
+  initResilience();
+
   const chooserEl = document.createElement("div");
   chooserEl.className = "chooser";
   chooserEl.setAttribute("role", "dialog");
@@ -63,6 +68,7 @@ export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange 
   let openState = false;
   let lastTrigger = null;
   let prevDocOverflow = "";
+  let currentProduct = null;
 
   function renderVisitFooter(settings) {
     const addr = (settings && settings.address) || "Bretania, San Agustin";
@@ -83,18 +89,48 @@ export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange 
     }
   }
 
-  renderVisitFooter(null);
+  renderVisitFooter(getCachedSettings().data);
 
-  function open(product, triggerEl) {
-    if (!product) return;
+  function renderContent(product, { loading = false, error = null } = {}) {
+    currentProduct = product || null;
     subtitleEl.textContent = "";
     subtitleEl.appendChild(document.createTextNode("Available on official stores for "));
     const strong = document.createElement("strong");
-    strong.textContent = product.name;
+    strong.textContent = (product && product.name) || "this craft";
     subtitleEl.appendChild(strong);
 
     listEl.textContent = "";
-    const links = product.links || {};
+
+    if (loading) {
+      const msg = document.createElement("p");
+      msg.className = "mp-loading";
+      msg.setAttribute("role", "status");
+      msg.textContent = "Loading marketplaces...";
+      listEl.appendChild(msg);
+      return;
+    }
+
+    if (error) {
+      const box = document.createElement("div");
+      box.className = "mp-error-box";
+      box.setAttribute("role", "alert");
+      const msg = document.createElement("p");
+      msg.style.margin = "0";
+      msg.textContent = String(error);
+      box.appendChild(msg);
+      if (typeof onRetry === "function") {
+        const retryBtn = document.createElement("button");
+        retryBtn.type = "button";
+        retryBtn.className = "mp-retry-btn";
+        retryBtn.textContent = "Retry";
+        retryBtn.addEventListener("click", () => onRetry(currentProduct));
+        box.appendChild(retryBtn);
+      }
+      listEl.appendChild(box);
+      return;
+    }
+
+    const links = (product && product.links) || {};
     for (const mp of MARKETPLACES) {
       const url = typeof links[mp.key] === "string" ? links[mp.key].trim() : "";
       if (!url || !/^https:\/\//i.test(url)) continue;
@@ -117,7 +153,7 @@ export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange 
 
       a.append(mark, lbl, ext);
       a.addEventListener("click", () => {
-        if (trackMarketplaceClick) trackMarketplaceClick(product.id, mp.key);
+        if (trackMarketplaceClick && product) trackMarketplaceClick(product.id, mp.key);
         close();
       });
       listEl.appendChild(a);
@@ -131,6 +167,11 @@ export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange 
       none.textContent = "Marketplace links for this craft are not listed yet.";
       listEl.appendChild(none);
     }
+  }
+
+  function open(product, triggerEl, opts = {}) {
+    if (!product && !opts.loading && !opts.error) return;
+    renderContent(product, opts);
 
     if (getSettings) {
       getSettings().then(renderVisitFooter).catch(() => {});
@@ -147,9 +188,21 @@ export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange 
     chooserEl.classList.add("is-open");
     if (onOpenChange) onOpenChange(true);
 
-    const first = listEl.querySelector(".mp-btn") || closeBtn;
+    const first = listEl.querySelector(".mp-btn, .mp-retry-btn") || closeBtn;
     if (first && typeof first.focus === "function") {
       first.focus({ preventScroll: true });
+    }
+  }
+
+  function updateProduct(product, opts = {}) {
+    if (!openState) return;
+    renderContent(product, opts);
+    const active = document.activeElement;
+    if (!active || !chooserEl.contains(active)) {
+      const first = listEl.querySelector(".mp-btn, .mp-retry-btn") || closeBtn;
+      if (first && typeof first.focus === "function") {
+        first.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -182,7 +235,7 @@ export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange 
       return;
     }
     if (e.key === "Tab") {
-      const focusables = [closeBtn, ...listEl.querySelectorAll(".mp-btn"), visitBox.querySelector("a")].filter(Boolean);
+      const focusables = [closeBtn, ...listEl.querySelectorAll(".mp-btn, .mp-retry-btn"), visitBox.querySelector("a")].filter(Boolean);
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
       if (e.shiftKey && document.activeElement === first) {
@@ -195,5 +248,11 @@ export function mountChooser({ getSettings, trackMarketplaceClick, onOpenChange 
     }
   });
 
-  return { open, close, isOpen: () => openState };
+  return {
+    open,
+    updateProduct,
+    close,
+    isOpen: () => openState,
+    getCurrentProductId: () => (currentProduct && currentProduct.id) || null
+  };
 }

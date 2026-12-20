@@ -34,10 +34,11 @@
 
   <script src="/products.js"></script>
   <script type="module">
-    import { getPage, validateOptionalUrl } from "/data.js";
+    import { getPage, getCachedPage, dataSignature, validateOptionalUrl } from "/data.js";
     import { renderRichText } from "/richtext.js";
     import { mountPageChrome, setPageMeta } from "/shared/chrome.js";
     import { mountSmartImage, createEditorialSkeleton } from "/shared/media.js";
+    import { runSafeInit } from "/shared/resilience.js";
 
     const navEl = document.getElementById("site-nav");
     const footerEl = document.getElementById("site-footer");
@@ -45,40 +46,67 @@
     const coverWrapEl = document.getElementById("story-cover-wrap");
     const bodyEl = document.getElementById("story-body");
 
-    bodyEl.appendChild(createEditorialSkeleton());
+    let lastSig = "";
 
-    const [chrome, page] = await Promise.all([
-      mountPageChrome({ navEl, footerEl, currentPath: "/story" }),
-      getPage("story")
-    ]);
+    function renderStory(page, brandName) {
+      const sig = dataSignature({ page, brandName });
+      if (sig === lastSig) return;
+      lastSig = sig;
 
-    const brandName = (chrome.settings && chrome.settings.brand_name) || "Angels Woodcraft";
-    const heading = (page && page.title) || "Our Story";
-    const bodyText = (page && page.body) || "";
+      const heading = (page && page.title) || "Our Story";
+      const bodyText = (page && page.body) || "";
+      titleEl.textContent = heading;
 
-    titleEl.textContent = heading;
-    const coverCheck = validateOptionalUrl(page && page.cover_url, { allowRelative: true });
-    if (coverCheck.ok && coverCheck.url) {
-      coverWrapEl.textContent = "";
-      coverWrapEl.hidden = false;
-      mountSmartImage(coverWrapEl, {
-        src: coverCheck.url,
-        alt: heading,
-        width: 760,
-        height: 400,
-        eager: true,
-        imgClass: "editorial-cover",
-        retryable: true
+      const coverCheck = validateOptionalUrl(page && page.cover_url, { allowRelative: true });
+      if (coverCheck.ok && coverCheck.url) {
+        coverWrapEl.textContent = "";
+        coverWrapEl.hidden = false;
+        mountSmartImage(coverWrapEl, {
+          src: coverCheck.url,
+          alt: heading,
+          width: 760,
+          height: 400,
+          eager: true,
+          imgClass: "editorial-cover",
+          retryable: true
+        });
+      } else {
+        coverWrapEl.textContent = "";
+        coverWrapEl.hidden = true;
+      }
+
+      bodyEl.textContent = "";
+      bodyEl.appendChild(renderRichText(bodyText));
+
+      setPageMeta({
+        title: `${heading} — ${brandName}`,
+        description: bodyText.replace(/\s+/g, " ").trim().slice(0, 150) || `${heading} — ${brandName}`
       });
     }
 
-    bodyEl.textContent = "";
-    bodyEl.appendChild(renderRichText(bodyText));
+    async function init() {
+      const chrome = mountPageChrome({ navEl, footerEl, currentPath: "/story" });
+      let brandName = (chrome.settings && chrome.settings.brand_name) || "Angels Woodcraft";
 
-    setPageMeta({
-      title: `${heading} — ${brandName}`,
-      description: bodyText.replace(/\s+/g, " ").trim().slice(0, 150) || `${heading} — ${brandName}`
-    });
+      const cached = getCachedPage("story");
+      if (cached && cached.data) {
+        renderStory(cached.data, brandName);
+      } else {
+        bodyEl.appendChild(createEditorialSkeleton());
+      }
+
+      const [chromeData, page] = await Promise.all([
+        chrome.ready,
+        getPage("story", {
+          onUpdate: (fresh) => renderStory(fresh, brandName)
+        })
+      ]);
+
+      brandName = (chromeData && chromeData.settings && chromeData.settings.brand_name) || brandName;
+      renderStory(page, brandName);
+    }
+
+    runSafeInit(init, { fallbackTarget: bodyEl });
   </script>
 </body>
 </html>

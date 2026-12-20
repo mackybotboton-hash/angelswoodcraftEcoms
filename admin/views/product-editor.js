@@ -27,7 +27,8 @@ import {
   confirmSheet,
   showToast,
   friendlyError,
-  fallbackThumbSvg
+  fallbackThumbSvg,
+  summarizeProductLinks
 } from "../ui.js";
 
 const MARKETPLACES = [
@@ -607,12 +608,53 @@ export function renderProductEditorView(container, route) {
   container.appendChild(basicCard);
 
   /* C) Where to buy Card */
+  let persistedProduct = !isNew && Boolean(existing);
+  const savedLinks = {
+    shopee: ((existing && existing.links && existing.links.shopee) || "").trim(),
+    tiktok: ((existing && existing.links && existing.links.tiktok) || "").trim(),
+    lazada: ((existing && existing.links && existing.links.lazada) || "").trim()
+  };
+
+  const linksSummaryEl = el("span", { class: "links-summary-pill" }, "Links: 0/3 set");
   const linksCard = el("section", { class: "card", id: "sec-links" },
-    el("div", { class: "card-head" }, el("h2", { class: "card-title" }, "Where to buy"))
+    el("div", { class: "card-head" },
+      el("h2", { class: "card-title" }, "Where to buy"),
+      linksSummaryEl
+    )
   );
   const clicks = existing ? getProductClicks(existing.id) : { shopee: 0, tiktok: 0, lazada: 0 };
   const linkInputs = {};
   const linkValidators = {};
+  const linkBadges = {};
+
+  function updateLinksStatusUI() {
+    const info = summarizeProductLinks({
+      links: {
+        shopee: linkInputs.shopee ? linkInputs.shopee.value : draft.links.shopee,
+        tiktok: linkInputs.tiktok ? linkInputs.tiktok.value : draft.links.tiktok,
+        lazada: linkInputs.lazada ? linkInputs.lazada.value : draft.links.lazada
+      }
+    });
+    linksSummaryEl.textContent = `Links: ${info.count}/${info.total} set`;
+    linksSummaryEl.className = `links-summary-pill${info.count === 0 ? " is-none" : info.count === info.total ? " is-full" : ""}`;
+
+    for (const mp of MARKETPLACES) {
+      const badge = linkBadges[mp.key];
+      const inp = linkInputs[mp.key];
+      if (!badge || !inp) continue;
+      const cur = inp.value.trim();
+      if (!cur) {
+        badge.className = "link-state-badge is-empty";
+        badge.textContent = "Not set";
+      } else if (persistedProduct && cur === savedLinks[mp.key]) {
+        badge.className = "link-state-badge is-saved";
+        badge.textContent = "Saved";
+      } else {
+        badge.className = "link-state-badge is-unsaved";
+        badge.textContent = "Not saved yet";
+      }
+    }
+  }
 
   for (const mp of MARKETPLACES) {
     const inp = el("input", {
@@ -623,6 +665,7 @@ export function renderProductEditorView(container, route) {
       placeholder: "https://... (leave empty to hide)"
     });
     const statusMsg = el("p", { class: "msg", style: "margin-top:6px;" });
+    const stateBadge = el("span", { class: "link-state-badge is-empty" }, "Not set");
 
     const runCheck = () => {
       const res = validateLink(inp.value);
@@ -652,6 +695,7 @@ export function renderProductEditorView(container, route) {
             inp.value = text.trim();
             draft.links[mp.key] = inp.value;
             runCheck();
+            updateLinksStatusUI();
             markDirty();
           }
         } catch {
@@ -673,15 +717,20 @@ export function renderProductEditorView(container, route) {
     inp.addEventListener("input", () => {
       draft.links[mp.key] = inp.value;
       runCheck();
+      updateLinksStatusUI();
       markDirty();
     });
 
     linkInputs[mp.key] = inp;
     linkValidators[mp.key] = runCheck;
+    linkBadges[mp.key] = stateBadge;
 
     linksCard.appendChild(el("div", { class: "mp-editor-row" },
       el("div", { class: "mp-editor-head" },
-        el("span", { class: "mp-editor-name" }, svgIcon(mp.icon, 18), mp.label),
+        el("div", { class: "mp-editor-head-left" },
+          el("span", { class: "mp-editor-name" }, svgIcon(mp.icon, 18), mp.label),
+          stateBadge
+        ),
         el("span", { class: "mp-click-note" }, `${clicks[mp.key] || 0} click(s)`)
       ),
       inp,
@@ -799,6 +848,7 @@ export function renderProductEditorView(container, route) {
       linkInputs[mp.key].value = draft.links[mp.key] || "";
       linkValidators[mp.key]();
     }
+    updateLinksStatusUI();
     pubCb.checked = draft.published !== false;
     featCb.checked = Boolean(draft.featured);
     heroWrap.hidden = !draft.featured;
@@ -875,6 +925,11 @@ export function renderProductEditorView(container, route) {
       else state.products.unshift(saved);
 
       Object.assign(draft, saved);
+      persistedProduct = true;
+      savedLinks.shopee = ((saved.links && saved.links.shopee) || "").trim();
+      savedLinks.tiktok = ((saved.links && saved.links.tiktok) || "").trim();
+      savedLinks.lazada = ((saved.links && saved.links.lazada) || "").trim();
+      updateLinksStatusUI();
       clearLocalDraft(storageKey);
       clearLocalDraft(draftStorageKey(saved.id));
       setDirty(false);

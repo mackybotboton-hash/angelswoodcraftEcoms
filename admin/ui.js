@@ -1,6 +1,43 @@
 // Safe DOM primitives, inline SVG icons (createElementNS), bottom sheets, toasts, and rich-text editor.
 import { renderRichText, sanitizeHref } from "../richtext.js";
-import { uploadSiteImage } from "../data.js";
+import { uploadSiteImage, validateLink } from "../data.js";
+
+export const ADMIN_MARKETPLACES = [
+  { key: "shopee", short: "S", label: "Shopee", icon: "shopee" },
+  { key: "tiktok", short: "T", label: "TikTok Shop", icon: "tiktok" },
+  { key: "lazada", short: "L", label: "Lazada", icon: "lazada" }
+];
+
+export function classifyMarketplaceLink(raw) {
+  const res = validateLink(raw);
+  if (!res.url) {
+    return { state: "empty", isSet: false, ok: true, warning: "", error: "", url: "" };
+  }
+  if (!res.ok) {
+    return { state: "warn", isSet: false, ok: false, warning: "", error: res.error, url: res.url };
+  }
+  if (res.warning) {
+    return { state: "warn", isSet: true, ok: true, warning: res.warning, error: "", url: res.url };
+  }
+  return { state: "ok", isSet: true, ok: true, warning: "", error: "", url: res.url };
+}
+
+export function summarizeProductLinks(product) {
+  const links = (product && product.links) || {};
+  let count = 0;
+  const items = ADMIN_MARKETPLACES.map((mp) => {
+    const info = classifyMarketplaceLink(links[mp.key]);
+    if (info.isSet) count += 1;
+    return { ...mp, ...info };
+  });
+  return {
+    count,
+    total: ADMIN_MARKETPLACES.length,
+    missing: ADMIN_MARKETPLACES.length - count,
+    summaryText: count === 0 ? "No links" : `${count}/${ADMIN_MARKETPLACES.length} links`,
+    items
+  };
+}
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 

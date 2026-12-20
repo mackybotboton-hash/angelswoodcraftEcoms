@@ -1,7 +1,19 @@
-import { getProducts, getCategories, getSettings, trackMarketplaceClick, placeholderThumbSvg } from "../data.js";
+import {
+  getProducts,
+  getCategories,
+  getSettings,
+  getCachedProducts,
+  getCachedCategories,
+  getCachedSettings,
+  hasLiveProductLinks,
+  dataSignature,
+  trackMarketplaceClick,
+  placeholderThumbSvg
+} from "../data.js";
 import { mountPageChrome, setPageMeta } from "../shared/chrome.js";
 import { mountChooser } from "../shared/chooser.js";
 import { mountSmartImage, createProductSkeleton } from "../shared/media.js";
+import { runSafeInit } from "../shared/resilience.js";
 
 const navEl = document.getElementById("site-nav");
 const footerEl = document.getElementById("site-footer");
@@ -34,39 +46,8 @@ function renderNotFound() {
   mainEl.appendChild(box);
 }
 
-async function init() {
-  mainEl.textContent = "";
-  mainEl.appendChild(createProductSkeleton());
-
-  const slug = extractProductSlug();
-  let activeProduct = null;
-  const chooser = mountChooser({ getSettings, trackMarketplaceClick });
-
-  const [chrome, products, categories, settings] = await Promise.all([
-    mountPageChrome({
-      navEl,
-      footerEl,
-      currentPath: "/shop",
-      onWhereToBuy: (btn) => {
-        if (activeProduct) chooser.open(activeProduct, btn);
-        else window.location.href = "/shop";
-      }
-    }),
-    getProducts({ includeDrafts: false }),
-    getCategories(),
-    getSettings()
-  ]);
-
-  const published = (products || []).filter((p) => p && p.published !== false);
-  activeProduct = published.find((p) => p.slug === slug || p.id === slug) || null;
+function renderProductView(activeProduct, published, categories, settings, chooser) {
   const brandName = (settings && settings.brand_name) || "Angels Woodcraft";
-
-  if (!activeProduct) {
-    setPageMeta({ title: `Not Found — ${brandName}`, description: "Product not found." });
-    renderNotFound();
-    return;
-  }
-
   const catById = new Map((categories || []).map((c) => [c.id, c]));
   const cat = catById.get(activeProduct.category_id) || null;
 
@@ -196,7 +177,7 @@ async function init() {
   buyBtn.type = "button";
   buyBtn.className = "btn-pill fill";
   buyBtn.textContent = "Where to Buy";
-  buyBtn.addEventListener("click", () => chooser.open(activeProduct, buyBtn));
+  buyBtn.addEventListener("click", () => chooser.openForCurrent(buyBtn));
 
   const backShop = document.createElement("a");
   backShop.className = "btn-pill line";
@@ -271,4 +252,118 @@ async function init() {
   }
 }
 
-init();
+async function init() {
+  const slug = extractProductSlug();
+  let activeProduct = null;
+  let fetchState = "loading";
+  let lastRenderSig = "";
+  let latestCategories = getCachedCategories().data;
+  let latestSettings = getCachedSettings().data;
+  let latestPublished = (getCachedProducts().data || []).filter((p) => p && p.published !== false);
+
+  const chooser = mountChooser({
+    getSettings,
+    trackMarketplaceClick,
+    onRetry: () => refreshLive(true)
+  });
+
+  chooser.openForCurrent = (btn) => {
+    if (!activeProduct) {
+      window.location.href = "/shop";
+      return;
+    }
+    const live = hasLiveProductLinks(activeProduct);
+    if (fetchState === "loading" && !live) {
+      chooser.open(activeProduct, btn, { loading: true });
+      return;
+    }
+    if (fetchState === "error" && !live) {
+      chooser.open(activeProduct, btn, { error: "Could not load store links right now." });
+      return;
+    }
+    chooser.open(activeProduct, btn);
+  };
+
+  mountPageChrome({
+    navEl,
+    footerEl,
+    currentPath: "/shop",
+    onWhereToBuy: (btn) => chooser.openForCurrent(btn)
+  });
+
+  function syncProductUI(products, categories, settings, { final = false } = {}) {
+    latestPublished = (products || []).filter((p) => p && p.published !== false);
+    latestCategories = categories || latestCategories;
+    latestSettings = settings || latestSettings;
+    const hit = latestPublished.find((p) => p.slug === slug || p.id === slug) || null;
+    if (hit) {
+      activeProduct = hit;
+      const sig = dataSignature({ hit, categories: latestCategories, settings: latestSettings });
+      if (sig !== lastRenderSig) {
+        lastRenderSig = sig;
+        renderProductView(hit, latestPublished, latestCategories, latestSettings, chooser);
+      }
+      if (chooser.isOpen()) {
+        const live = hasLiveProductLinks(hit);
+        if (fetchState === "error" && !live) {
+          chooser.updateProduct(hit, { error: "Could not load store links right now." });
+        } else if (fetchState === "loading" && !live) {
+          chooser.updateProduct(hit, { loading: true });
+        } else {
+          chooser.updateProduct(hit);
+        }
+      }
+      return;
+    }
+    if (final) {
+      const brandName = (latestSettings && latestSettings.brand_name) || "Angels Woodcraft";
+      setPageMeta({ title: `Not Found — ${brandName}`, description: "Product not found." });
+      renderNotFound();
+    }
+  }
+
+  // Paint immediately if slug exists in cache/defaults, otherwise keep skeleton until live fetch returns.
+  const cachedHit = latestPublished.find((p) => p.slug === slug || p.id === slug) || null;
+  if (cachedHit) {
+    activeProduct = cachedHit;
+    syncProductUI(latestPublished, latestCategories, latestSettings, { final: false });
+  } else {
+    mainEl.textContent = "";
+    mainEl.appendChild(createProductSkeleton());
+  }
+
+  async function refreshLive(force = false) {
+    fetchState = "loading";
+    if (chooser.isOpen() && activeProduct && !hasLiveProductLinks(activeProduct)) {
+      chooser.updateProduct(activeProduct, { loading: true });
+    }
+    try {
+      const [products, categories, settings] = await Promise.all([
+        getProducts({
+          includeDrafts: false,
+          forceRefresh: force,
+          onUpdate: (fresh) => {
+            fetchState = "loaded";
+            syncProductUI(fresh, latestCategories, latestSettings, { final: false });
+          }
+        }),
+        getCategories({ forceRefresh: force }),
+        getSettings({ forceRefresh: force })
+      ]);
+      const anyLive = Array.isArray(products) && products.some(hasLiveProductLinks);
+      fetchState = anyLive ? "loaded" : "error";
+      syncProductUI(products, categories, settings, { final: true });
+    } catch {
+      fetchState = "error";
+      if (chooser.isOpen() && activeProduct && !hasLiveProductLinks(activeProduct)) {
+        chooser.updateProduct(activeProduct, { error: "Could not load store links right now." });
+      } else if (!activeProduct) {
+        renderNotFound();
+      }
+    }
+  }
+
+  await refreshLive(false);
+}
+
+runSafeInit(init, { fallbackTarget: mainEl });

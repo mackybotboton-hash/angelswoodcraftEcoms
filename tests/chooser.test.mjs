@@ -289,42 +289,48 @@ async function verifyRouteInBrowser(pageCdp, baseUrl, { route, vp, triggerSelect
   assert.strictEqual(before.display, "none", `${ctx}: chooser must compute display:none before open`);
   assert.strictEqual(before.height, 0, `${ctx}: chooser must have height 0 before open`);
 
-  // 2. Click trigger & verify styled modal/bottom-sheet overlay
+  // 2. Click trigger & verify styled modal/bottom-sheet overlay (allow time for live links after instant loading state)
   const afterOpen = (await pageCdp.send("Runtime.evaluate", {
     expression: `new Promise((resolve) => {
       const btn = document.querySelector(${JSON.stringify(triggerSelector)});
       if (!btn) return resolve({ error: "Missing trigger" });
       btn.click();
-      setTimeout(() => {
+      const start = Date.now();
+      (function poll() {
         const c = document.querySelector(".chooser");
-        const panel = c.querySelector(".chooser-panel");
-        const header = document.querySelector("header.nav, header.site-nav");
-        const stC = getComputedStyle(c);
-        const stP = getComputedStyle(panel);
-        const pRect = panel.getBoundingClientRect();
-        const links = [...c.querySelectorAll(".mp-btn")].map((a) => {
-          const st = getComputedStyle(a);
-          const r = a.getBoundingClientRect();
-          return { text: a.textContent.trim(), height: r.height, textDec: st.textDecorationLine, color: st.color, borderRadius: st.borderRadius };
-        });
-        const svgs = [...c.querySelectorAll("svg")].map((s) => {
-          const r = s.getBoundingClientRect();
-          return { cls: s.getAttribute("class") || "", w: r.width, h: r.height };
-        });
-        resolve({
-          hiddenAttr: c.hidden,
-          isOpen: c.classList.contains("is-open"),
-          position: stC.position,
-          zIndex: Number(stC.zIndex) || 0,
-          headerZ: header ? (Number(getComputedStyle(header).zIndex) || 0) : 0,
-          panelBg: stP.backgroundColor,
-          panelBottom: pRect.bottom,
-          innerHeight: window.innerHeight,
-          overflow: document.documentElement.style.overflow,
-          links,
-          svgs
-        });
-      }, 420);
+        const hasLinks = c && c.querySelectorAll(".mp-btn").length > 0;
+        const doneWaiting = Date.now() - start >= 6000;
+        if ((hasLinks && Date.now() - start >= 420) || doneWaiting) {
+          const panel = c.querySelector(".chooser-panel");
+          const header = document.querySelector("header.nav, header.site-nav");
+          const stC = getComputedStyle(c);
+          const stP = getComputedStyle(panel);
+          const pRect = panel.getBoundingClientRect();
+          const links = [...c.querySelectorAll(".mp-btn")].map((a) => {
+            const st = getComputedStyle(a);
+            const r = a.getBoundingClientRect();
+            return { text: a.textContent.trim(), height: r.height, textDec: st.textDecorationLine, color: st.color, borderRadius: st.borderRadius };
+          });
+          const svgs = [...c.querySelectorAll("svg")].map((s) => {
+            const r = s.getBoundingClientRect();
+            return { cls: s.getAttribute("class") || "", w: r.width, h: r.height };
+          });
+          return resolve({
+            hiddenAttr: c.hidden,
+            isOpen: c.classList.contains("is-open"),
+            position: stC.position,
+            zIndex: Number(stC.zIndex) || 0,
+            headerZ: header ? (Number(getComputedStyle(header).zIndex) || 0) : 0,
+            panelBg: stP.backgroundColor,
+            panelBottom: pRect.bottom,
+            innerHeight: window.innerHeight,
+            overflow: document.documentElement.style.overflow,
+            links,
+            svgs
+          });
+        }
+        setTimeout(poll, 100);
+      })();
     })`,
     awaitPromise: true,
     returnByValue: true

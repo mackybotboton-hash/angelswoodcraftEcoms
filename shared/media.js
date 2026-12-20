@@ -1,5 +1,17 @@
 // Shared progressive image frame, retry handler, and page skeleton builders (plain-text DOM only).
 
+export function appendRetryBust(url) {
+  const s = String(url || "").trim();
+  if (!s || /^data:/i.test(s) || /^blob:/i.test(s)) return s;
+  const cleaned = s.replace(/([?&])retry=\d+(&?)/g, (_, pre, post) => {
+    if (pre === "?" && post) return "?";
+    if (pre === "&" && post) return "&";
+    return "";
+  }).replace(/[?&]$/, "");
+  const sep = cleaned.includes("?") ? "&" : "?";
+  return `${cleaned}${sep}retry=${Date.now()}`;
+}
+
 export function mountSmartImage(
   container,
   {
@@ -32,6 +44,7 @@ export function mountSmartImage(
 
   let currentSrc = String(src || "");
   let errorBox = null;
+  let autoRetried = false;
 
   function clearErrorBox() {
     container.classList.remove("is-error");
@@ -82,10 +95,10 @@ export function mountSmartImage(
       e.stopPropagation();
       if (!currentSrc) return;
       clearErrorBox();
+      autoRetried = true;
       container.classList.add("is-loading");
       img.classList.remove("is-loaded");
-      const sep = currentSrc.includes("?") ? "&" : "?";
-      img.src = `${currentSrc}${sep}retry=${Date.now()}`;
+      img.src = appendRetryBust(currentSrc);
     });
 
     errorBox.appendChild(retryBtn);
@@ -97,12 +110,24 @@ export function mountSmartImage(
   });
 
   img.addEventListener("error", () => {
+    const canAutoRetry =
+      !autoRetried &&
+      currentSrc &&
+      !/^data:/i.test(currentSrc) &&
+      !/^blob:/i.test(currentSrc) &&
+      currentSrc !== fallbackSvg;
+    if (canAutoRetry) {
+      autoRetried = true;
+      img.src = appendRetryBust(currentSrc);
+      return;
+    }
     showErrorBox();
   });
 
   function setSrc(nextSrc) {
     const clean = String(nextSrc || "");
     currentSrc = clean;
+    autoRetried = false;
     clearErrorBox();
     img.classList.remove("is-loaded");
     container.classList.add("is-loading");
